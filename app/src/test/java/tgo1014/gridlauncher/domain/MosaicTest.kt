@@ -89,11 +89,15 @@ class MosaicTest {
     }
 
     @Test fun anIconOnWhiteWithAGlyphIsPaleAndOneWithColourIsNot() {
-        assertTrue(Icon(edgeColor = 0xFFFFFFFF, glyphFilePath = "g").pale)
-        assertTrue(Icon(edgeColor = null, glyphFilePath = "g").pale)
+        assertTrue(Icon(iconFilePath = "i", edgeColor = 0xFFFFFFFF, glyphFilePath = "g").pale)
+        assertTrue(Icon(iconFilePath = "i", edgeColor = null, glyphFilePath = "g").pale)
         assertFalse(Icon(edgeColor = 0xFF4285F4, glyphFilePath = "g").pale)
         // With no glyph to fall back on, the icon is all there is, so it is drawn as it is.
         assertFalse(Icon(edgeColor = 0xFFFFFFFF).pale)
+        // It still cannot colour a tile, so the tile takes the accent and the icon sits on it.
+        assertTrue(Icon(iconFilePath = "i", edgeColor = 0xFFFFFFFF).paleEdge)
+        assertFalse(Icon(iconFilePath = "i", edgeColor = 0xFF4285F4).paleEdge)
+        assertFalse(Icon().paleEdge)
     }
 
     @Test fun weatherForecastParsesAndRounds() {

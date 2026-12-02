@@ -117,7 +117,7 @@ fun GridTile(
     val seeThrough = glass.seeThrough && item.tileColor == null && !item.isGroup && item.widgetId < 0
     val small = item.width == 1 && item.height == 1 && tileSettings.gridColumns >= 6
     val tileColor = if (item.isGroup || seeThrough) Color.Transparent
-        else Color(item.tileColor ?: (if (tileSettings.accentTiles || item.app.icon.pale) null else item.app.icon.edgeColor) ?: tileSettings.accentColor).copy(alpha = 1f)
+        else Color(item.tileColor ?: (if (tileSettings.accentTiles || item.app.icon.paleEdge) null else item.app.icon.edgeColor) ?: tileSettings.accentColor).copy(alpha = 1f)
     var recentPhotos by remember { mutableStateOf<List<String>>(emptyList()) }
     // A Photos hub with no picks borrows the library itself; chosen photos always win.
     val photoSource = if (item.photoUris.isNotEmpty()) item.photoUris else recentPhotos
