@@ -72,7 +72,10 @@ class AppsManagerImpl @Inject constructor(
                 runCatching { App(
                     name = it.appName,
                     packageName = it.packageName,
-                    icon = appIconManager.getIcon(it.packageName),
+                    // An icon that could not be cached leaves the app with no picture for now. It
+                    // must not leave the list without the app: Start prunes tiles for apps that are
+                    // not in this list, so dropping one here deleted the user's tile.
+                    icon = runCatching { appIconManager.getIcon(it.packageName) }.getOrDefault(tgo1014.gridlauncher.domain.models.Icon()),
                     isSystemApp = it.isSystemApp
                 ) }.getOrNull()
             }

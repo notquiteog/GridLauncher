@@ -18,13 +18,13 @@ class WindowsPhoneMotionTest {
 
     @Test fun aTileLeansTowardsThePressedEdge() {
         val (aboutX, aboutY) = TileTilt.rotation(1f, 1f)
-        // Positive about the vertical axis carries the right edge away; positive about the
-        // horizontal axis carries the bottom edge away. See tiltLeansAwayFromTheFinger on device.
+        // Positive about the vertical axis carries the right edge away; it takes a negative turn
+        // about the horizontal axis to carry the bottom edge away. See tiltLeansAwayFromTheFinger.
         assertEquals(TileTilt.MAX_DEGREES, aboutY, 0.001f)
-        assertEquals(TileTilt.MAX_DEGREES, aboutX, 0.001f)
+        assertEquals(-TileTilt.MAX_DEGREES, aboutX, 0.001f)
         val (topX, leftY) = TileTilt.rotation(0f, 0f)
         assertEquals(-TileTilt.MAX_DEGREES, leftY, 0.001f)
-        assertEquals(-TileTilt.MAX_DEGREES, topX, 0.001f)
+        assertEquals(TileTilt.MAX_DEGREES, topX, 0.001f)
     }
 
     @Test fun aWiderTileLeansLessAndAPressOffTheTileIsClamped() {

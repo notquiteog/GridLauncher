@@ -159,7 +159,14 @@ private fun HomeScreen(
         background = Color.Black, surface = Color(0xFF141414))
     else androidx.compose.material3.lightColorScheme(primary = accent, onPrimary = Color.White, primaryContainer = accent, onPrimaryContainer = Color.White),
     typography = tgo1014.gridlauncher.ui.theme.gridTypography(state.tileSettings.systemFont),
-) { Box(Modifier.background(androidx.compose.material3.MaterialTheme.colorScheme.background)) {
+    shapes = tgo1014.gridlauncher.ui.theme.SquareShapes,
+) {
+    // With see-through tiles the window itself has to stay clear, so that the wallpaper Android
+    // draws behind the launcher is what the tiles look onto. Start then paints its own page, and
+    // the app list is given the page colour it used to inherit from here.
+    val pageColor = androidx.compose.material3.MaterialTheme.colorScheme.background
+    val clearWindow = glass.seeThrough && state.tileSettings.wallpaperFile == null
+    Box(Modifier.background(if (clearWindow) Color.Transparent else pageColor)) {
     // Continuum: a desktop window or large screen gets Start and All apps side by side, the way
     // Continuum gave a phone a desktop-sized shell. Touch layouts keep the single-column pager.
     val pagerState = rememberPagerState(initialPage = 0) { 2 }
@@ -236,7 +243,7 @@ private fun HomeScreen(
     // ink is #142C42 and a photograph can be any colour at all, while the dark ink is white and is
     // already legible on the wallpaper. That is why this is a branch on the theme and not a
     // constant, and it is why nothing about the dark drawer moves. See drawerScrimFor.
-    val drawerPane = Modifier.background(if (state.tileSettings.darkTheme) Color.Transparent else drawerScrimFor(false, 1f).paint())
+    val drawerPane = Modifier.background(if (clearWindow) pageColor else if (state.tileSettings.darkTheme) Color.Transparent else drawerScrimFor(false, 1f).paint())
     if (split.stacked) {
         // A hinge that runs across the window, which is the tabletop posture. A left-right split
         // here would cut the divider straight along the seam, so the panes are stacked instead: the
@@ -297,7 +304,7 @@ private fun HomeScreen(
             // clipToBounds() sits outside the reveal on purpose: it is the one thing that keeps the
             // transformed pane inside its own page. See startReveal.
             0 -> Box(Modifier.fillMaxSize().clipToBounds().startReveal(pagerState, glass.motion, pagerWidth)) { start(true) }
-            1 -> allApps()
+            1 -> Box(Modifier.fillMaxSize().background(if (clearWindow) pageColor else Color.Transparent)) { allApps() }
         }
     }
     }

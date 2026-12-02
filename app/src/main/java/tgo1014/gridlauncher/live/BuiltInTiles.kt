@@ -38,13 +38,14 @@ object BuiltInTiles {
     const val CONTACTS = "grid://contacts"
     const val DESTINATION = "grid://destination"
     const val GROUP = "grid://group"
+    const val WEATHER = "grid://weather"
 
     val apps = listOf(
         App("Clock", CLOCK), App("Calendar", CALENDAR), App("People", PEOPLE), App("Music", MUSIC),
         App("Photos", PHOTOS), App("Battery", BATTERY), App("Storage", STORAGE),
-        App("Steps", STEPS), App("Wallet", WALLET), App("Data", DATA), App("Greeting", GREETING),
+        App("Steps", STEPS), App("Wallet", WALLET), App("Data", DATA), App("Greeting", GREETING), App("Weather", WEATHER),
     )
-    fun isHub(id: String) = id in setOf(CLOCK, CALENDAR, PEOPLE, MUSIC, PHOTOS, BATTERY, STORAGE, STEPS, WALLET, DATA, GREETING)
+    fun isHub(id: String) = id in setOf(CLOCK, CALENDAR, PEOPLE, MUSIC, PHOTOS, BATTERY, STORAGE, STEPS, WALLET, DATA, GREETING, WEATHER)
 
     /**
      * The designed glyph each hub tile carries, the way Windows Phone marked a live tile with its
@@ -63,6 +64,7 @@ object BuiltInTiles {
         WALLET -> R.drawable.hub_wallet
         DATA -> R.drawable.hub_data
         GREETING -> R.drawable.hub_greeting
+        WEATHER -> R.drawable.hub_weather
         FOLDER -> R.drawable.hub_app
         DESTINATION -> R.drawable.hub_destination
         else -> R.drawable.hub_app
@@ -103,6 +105,7 @@ object BuiltInTiles {
         WALLET -> ("Tap to pay" to if (WalletTiles.available(context)) "Open your wallet" else "Not available on this device")
         DATA -> data(context)
         GREETING -> greeting(context)
+        WEATHER -> WeatherTiles.detail(context)
         else -> null
     }
 

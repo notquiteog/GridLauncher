@@ -17,5 +17,5 @@ fun GridLauncherTheme(accent: Color = Color(0xFF0078D7), dark: Boolean = isSyste
     val context = LocalContext.current
     val colorScheme = (if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context))
         .copy(primary = accent, background = if (dark) Color.Black else Color.White, surface = if (dark) Color(0xFF141414) else Color(0xFFFAFAFA))
-    MaterialTheme(colorScheme = colorScheme, typography = Typography, content = content)
+    MaterialTheme(colorScheme = colorScheme, typography = Typography, shapes = SquareShapes, content = content)
 }

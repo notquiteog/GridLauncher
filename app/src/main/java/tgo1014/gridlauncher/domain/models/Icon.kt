@@ -22,6 +22,15 @@ data class Icon(
      */
     val glyphFilePath: String? = null,
 ) {
+    /**
+     * An icon drawn on white, or on nothing at all, has no colour to give a tile: a white tile is a
+     * hole in a dark Start. Where such an icon also has a glyph, the tile takes the accent colour and
+     * carries the glyph, which is what Windows Phone did with every app that brought no colour.
+     */
+    val pale: Boolean get() = glyphFilePath != null && (edgeColor == null || edgeColor.let { c ->
+        val r = (c shr 16 and 0xFF) / 255f; val g = (c shr 8 and 0xFF) / 255f; val b = (c and 0xFF) / 255f
+        0.2126f * r + 0.7152f * g + 0.0722f * b > 0.82f
+    })
     val iconFile: File? get() = iconFilePath?.let { File(it) }
     val glyphFile: File? get() = glyphFilePath?.let { File(it) }
 }

@@ -29,6 +29,9 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chrisbanes.haze.HazeState
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInWindow
 import kotlinx.coroutines.launch
 import tgo1014.gridlauncher.domain.FolderEdit
 import tgo1014.gridlauncher.domain.models.App
@@ -148,7 +151,23 @@ fun GridScreenScreen(
         targetValue = if (inForeground) 1f else 0f,
         animationSpec = if (glass.motion) androidx.compose.animation.core.tween(200) else androidx.compose.animation.core.snap(),
         label = "Return")
-    Column(Modifier.fillMaxSize().systemBarsPadding().graphicsLayer { alpha = returnAlpha }
+    // See-through tiles: the page is one solid sheet with a window cut out of it for every tile,
+    // in its own offscreen layer so the cut reaches through to the wallpaper behind the launcher.
+    val tileWindows = remember(state.profile) { androidx.compose.runtime.mutableStateMapOf<Int, androidx.compose.ui.geometry.Rect>() }
+    val pageOrigin = remember { FloatArray(2) }
+    val page = if (state.tileSettings.darkTheme) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color.White
+    val sheet = if (!glass.seeThrough) Modifier else Modifier
+        .onPlaced { val at = it.positionInWindow(); pageOrigin[0] = at.x; pageOrigin[1] = at.y }
+        .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+        .drawBehind {
+            drawRect(page)
+            tileWindows.values.forEach { hole ->
+                drawRect(androidx.compose.ui.graphics.Color.Black, topLeft = androidx.compose.ui.geometry.Offset(hole.left - pageOrigin[0], hole.top - pageOrigin[1]),
+                    size = hole.size, blendMode = androidx.compose.ui.graphics.BlendMode.Clear)
+            }
+        }
+    CompositionLocalProvider(tgo1014.gridlauncher.ui.theme.LocalTileWindows provides if (glass.seeThrough) tileWindows else null) {
+    Column(Modifier.fillMaxSize().graphicsLayer { alpha = returnAlpha }.then(sheet).systemBarsPadding()
         .nestedScroll(headerConnection).focusRequester(focusRequester).focusable().onPreviewKeyEvent(::handleKey)) {
         Box(Modifier.fillMaxWidth().animateContentSize(if (glass.motion) spring(dampingRatio = .9f, stiffness = 350f) else snap())) {
             if (state.tileSettings.oneHanded) Spacer(Modifier.height(100.dp))
@@ -183,6 +202,7 @@ fun GridScreenScreen(
                 }
             }
         }
+    }
     }
     val folderApps = remember(state.appList) { FolderEdit.candidates(state.appList) }
     TileSettingsBottomSheet(isShowing = state.isEditingLayout && state.itemBeingEdited != null,

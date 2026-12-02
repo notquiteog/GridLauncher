@@ -43,14 +43,15 @@ class AppsManagerDataSourceImpl @Inject constructor(
             migrateStoredGrids(it, json)
             it[appListKey] = json.encodeToString(appList)
             if (it[gridKey] == null && appList.isNotEmpty()) {
-                val builtIns = tgo1014.gridlauncher.live.BuiltInTiles.apps
-                val initial = listOf(
-                    GridItem(id = 0, app = builtIns[0], width = 1),
-                    GridItem(id = 1, app = builtIns[1], width = 2, height = 1, x = 1)
-                ) + appList.take(8).mapIndexed { index, app ->
-                    GridItem(id = index + 2, app = app, width = 1, x = index % 3, y = 1 + index / 3)
-                }
-                it[gridKey] = json.encodeToString(initial)
+                // A new install opens on a Windows Phone mosaic, on the fine grid that makes one
+                // possible. An install that already has settings keeps the grid it chose.
+                val settingsKey = stringPreferencesKey("settingsKey")
+                // There is no Start yet, so there is no layout a grid change could disturb: whatever
+                // settings were written during startup keep everything but the grid's width.
+                val before = it[settingsKey]?.let { stored -> runCatching { json.decodeFromString<tgo1014.gridlauncher.domain.models.TileSettings>(stored) }.getOrNull() } ?: tgo1014.gridlauncher.domain.models.TileSettings()
+                val columns = tgo1014.gridlauncher.domain.StartSeed.COLUMNS
+                it[settingsKey] = json.encodeToString(before.copy(tilesAcross = columns))
+                it[gridKey] = json.encodeToString(tgo1014.gridlauncher.domain.StartSeed.layout(appList, columns))
             } else if (it[gridKey] != null) {
                 val installed = appList.associateBy { app -> app.packageName }
                 it.gridKeyNames().forEach { key ->

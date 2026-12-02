@@ -33,7 +33,14 @@ class SettingsRepositoryImpl @Inject constructor(
             if (old.gridColumns != safe.gridColumns) prefs.gridKeyNames().forEach { name ->
                 val gridKey = stringPreferencesKey(name)
                 if (prefs[gridKey] == null) return@forEach
-                val grid = runCatching { json.decodeFromString<List<GridItem>>(prefs[gridKey]!!) }.getOrDefault(emptyList())
+                val stored = runCatching { json.decodeFromString<List<GridItem>>(prefs[gridKey]!!) }.getOrDefault(emptyList())
+                // Exactly doubling or halving the grid is a change of resolution, not of layout:
+                // every tile keeps its place and its size on screen.
+                val grid = when {
+                    safe.gridColumns == old.gridColumns * 2 -> tgo1014.gridlauncher.domain.GridScale.finer(stored, safe.gridColumns)
+                    old.gridColumns == safe.gridColumns * 2 -> tgo1014.gridlauncher.domain.GridScale.coarser(stored, safe.gridColumns)
+                    else -> stored
+                }
                 // Narrowing must never fail the write: an anchor that no longer fits is unpinned.
                 prefs[gridKey] = json.encodeToString(reflowSafely(grid, safe.gridColumns))
             }

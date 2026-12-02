@@ -99,7 +99,9 @@ fun SettingsBottomSheet(
             Text("Acrylic is the sharpest material; Frosted is the softest.", style = MaterialTheme.typography.bodySmall)
             Text("Tiles across · ${tileSettings.tilesAcross.coerceIn(2, 6)}", style = MaterialTheme.typography.titleMedium)
             HourOrStepSlider(tileSettings.tilesAcross.coerceIn(2, 6).toFloat(), 2f..6f, 3, "Tiles") { onSettingsEvent(SettingsEvent.OnSettingsUpdated(tileSettings.copy(tilesAcross = it))) }
-            Text("2–6 whole cells per row. Default: 3. Pinned positions stay fixed; unpin them before choosing a width they cannot fit.", style = MaterialTheme.typography.bodySmall)
+            Text("2–6 whole cells per row. Pinned positions stay fixed; unpin them before choosing a width they cannot fit.", style = MaterialTheme.typography.bodySmall)
+            if (tileSettings.gridColumns == 3) TextButton(onClick = { onSettingsEvent(SettingsEvent.OnSettingsUpdated(tileSettings.copy(tilesAcross = 6))) }) { Text("Switch to the Windows Phone grid") }
+            Text("Six across is the Windows Phone grid: small, medium and wide tiles that interlock. Going from 3 to 6, or back, keeps every tile where it is and the size it is; it only changes how fine the grid is.", style = MaterialTheme.typography.bodySmall)
             Text("Accent color", style = MaterialTheme.typography.titleMedium)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 tgo1014.gridlauncher.ui.theme.accentPalette.forEach { (color, name) ->
@@ -118,6 +120,8 @@ fun SettingsBottomSheet(
             SettingSwitch("Date header on Start", tileSettings.showStartHeader) { onSettingsEvent(SettingsEvent.OnSettingsUpdated(tileSettings.copy(showStartHeader = it))) }
             Text("Off by default: Windows Phone began its tiles directly under the status bar.", style = MaterialTheme.typography.bodySmall)
             Text("Windows Phone look", style = MaterialTheme.typography.titleMedium)
+            SettingSwitch("See-through tiles", tileSettings.seeThroughTiles) { onSettingsEvent(SettingsEvent.OnSettingsUpdated(tileSettings.copy(seeThroughTiles = it))) }
+            Text("The Windows Phone 8.1 Start background: your wallpaper shows through the tiles and the page between them is solid. A tile you gave its own color stays solid.", style = MaterialTheme.typography.bodySmall)
             SettingSwitch("Accent tiles", tileSettings.accentTiles) { onSettingsEvent(SettingsEvent.OnSettingsUpdated(tileSettings.copy(accentTiles = it))) }
             Text("Every app tile takes your accent color and shows the app's glyph in one flat ink, as Windows Phone 8 did. A color you set on a tile still wins, and an app with no separate glyph keeps its own icon.", style = MaterialTheme.typography.bodySmall)
             SettingSwitch("Turnstile when opening apps", tileSettings.turnstile) { onSettingsEvent(SettingsEvent.OnSettingsUpdated(tileSettings.copy(turnstile = it))) }

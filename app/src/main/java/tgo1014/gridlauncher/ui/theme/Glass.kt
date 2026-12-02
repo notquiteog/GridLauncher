@@ -37,12 +37,21 @@ data class GlassEnvironment(
     val animationsEnabled: Boolean = android.animation.ValueAnimator.areAnimatorsEnabled(),
     val highContrast: Boolean = false,
 ) {
+    /** Tiles are windows onto the wallpaper. Battery saver keeps it: it costs one extra layer, no blur. */
+    val seeThrough get() = settings.seeThroughTiles
     // Reduce motion, battery saver, the system animation scale and the a11y switch all say the same thing.
     val motion get() = !lowPower && !settings.reduceMotion && animationsEnabled
     val ink get() = if (settings.darkTheme) Color.White else Color(0xFF142C42)
     val solid get() = settings.glassFinish == "solid" || lowPower
 }
 val LocalGlass = staticCompositionLocalOf { GlassEnvironment() }
+
+/**
+ * Where each see-through tile currently sits in the window, by tile id. Start paints its page as
+ * one solid sheet and cuts these rectangles out of it, which is what lets the wallpaper behind the
+ * launcher - Android's own, live wallpapers included - show through the tiles and nowhere else.
+ */
+val LocalTileWindows = staticCompositionLocalOf<androidx.compose.runtime.snapshots.SnapshotStateMap<Int, androidx.compose.ui.geometry.Rect>?> { null }
 
 @Composable
 fun rememberGlass(settings: TileSettings): GlassEnvironment {

@@ -44,6 +44,13 @@ private fun typographyFor(family: FontFamily): Typography {
     )
 }
 
+/** Metro has no rounded corners: every dialog, menu, sheet and field is a plain rectangle. */
+val SquareShapes = androidx.compose.material3.Shapes(
+    extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(0), small = androidx.compose.foundation.shape.RoundedCornerShape(0),
+    medium = androidx.compose.foundation.shape.RoundedCornerShape(0), large = androidx.compose.foundation.shape.RoundedCornerShape(0),
+    extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(0),
+)
+
 /** Metro type: Selawik throughout, no tracking. */
 val Typography = typographyFor(Selawik)
 

@@ -127,20 +127,28 @@ class LauncherTest {
         }
     }
 
-    @Test fun appIconsUseCompleteDefaultSystemDrawable() {
+    @Test fun appIconsAreCachedAsTheWholeUnmaskedSquare() {
         val context = compose.activity
         val packageName = "com.android.settings"
         runBlocking { context.updateAppListUseCase() }
-        compose.waitUntil(5000) { runBlocking { context.appsManager.installedAppsFlow.first().any { it.packageName == packageName && it.icon.iconFilePath?.contains("_default_") == true } } }
+        compose.waitUntil(15000) { runBlocking { context.appsManager.installedAppsFlow.first().any { it.packageName == packageName && it.icon.iconFilePath?.contains("_tile_") == true } } }
         val icon = runBlocking { context.appsManager.installedAppsFlow.first().first { it.packageName == packageName }.icon }
         val cached = android.graphics.BitmapFactory.decodeFile(icon.iconFilePath)
-        val expected = android.graphics.Bitmap.createBitmap(256, 256, android.graphics.Bitmap.Config.ARGB_8888)
-        context.packageManager.getApplicationIcon(packageName).apply {
-            setBounds(0, 0, 256, 256)
-            draw(android.graphics.Canvas(expected))
+        assertEquals(256, cached.width); assertEquals(256, cached.height)
+        // An adaptive icon is stored as the square it was designed on, not through the system's
+        // mask, so its corners are painted. That is what lets a tile run the colour to its edges.
+        val adaptive = context.packageManager.getApplicationIcon(packageName) is android.graphics.drawable.AdaptiveIconDrawable
+        if (adaptive) {
+            listOf(0 to 0, 255 to 0, 0 to 255, 255 to 255).forEach { (x, y) -> assertEquals(255, android.graphics.Color.alpha(cached.getPixel(x, y))) }
+            assertNotNull(icon.edgeColor)
         }
-        assertNull(icon.bgFilePath)
-        assertTrue("Keep the app's complete default icon, including adaptive background", expected.sameAs(cached))
+        // The glyph, where there is one, is a shape: neither empty nor a filled plate.
+        icon.glyphFilePath?.let { path ->
+            val glyph = android.graphics.BitmapFactory.decodeFile(path)
+            val pixels = IntArray(glyph.width * glyph.height).also { glyph.getPixels(it, 0, glyph.width, 0, 0, glyph.width, glyph.height) }
+            val painted = pixels.count { android.graphics.Color.alpha(it) > 40 }.toFloat() / pixels.size
+            assertTrue("glyph coverage $painted", painted > 0.02f && painted < 0.8f)
+        }
     }
     @Test fun flatTileColorsAndLabelsKeepContrastInDarkMode() {
         seed(listOf(

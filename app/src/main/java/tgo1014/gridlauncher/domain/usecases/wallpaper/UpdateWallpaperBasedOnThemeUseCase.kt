@@ -16,6 +16,13 @@ class UpdateWallpaperBasedOnThemeUseCase @Inject constructor(
 ) {
     suspend operator fun invoke() = runCatching {
         val settings = settingsRepository.tileSettingsFlow.first()
+        // No wallpaper was ever picked, or the cache it lived in was cleared: there is nothing to
+        // point at. Recording a path anyway told the rest of the launcher a wallpaper existed, and
+        // it drew nothing where Android's own wallpaper should have been.
+        if (!context.wallpaperFile.exists()) {
+            if (settings.wallpaperPath != null) settingsRepository.updateSettings(settings.copy(wallpaperPath = null))
+            return@runCatching
+        }
         val file = getWallpaperFileForTheme(settings.darkTheme)
         if (file.absolutePath == settings.wallpaperPath) return@runCatching
         settingsRepository.updateSettings(

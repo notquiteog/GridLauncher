@@ -17,13 +17,15 @@ object TileTilt {
      * less, so its far edge travels about as far as a small tile's does.
      *
      * In Android's convention a positive turn about the vertical axis carries the right-hand edge
-     * away from the viewer, and a positive turn about the horizontal axis carries the bottom edge
-     * away, so both follow the finger directly. A device test holds the platform to that.
+     * away from the viewer, but a positive turn about the horizontal axis brings the bottom edge
+     * towards them, so the vertical lean is negated. That asymmetry was measured, not assumed: a
+     * device test draws the turned tile and checks which edge recedes.
      */
     fun rotation(x: Float, y: Float, width: Int = 1, height: Int = 1): Pair<Float, Float> {
         val horizontal = (x.coerceIn(0f, 1f) - .5f) * 2f
         val vertical = (y.coerceIn(0f, 1f) - .5f) * 2f
-        return vertical * MAX_DEGREES / height.coerceAtLeast(1) to horizontal * MAX_DEGREES / width.coerceAtLeast(1)
+        // The added zero turns a negative zero into a plain one, so a centre press compares equal to no lean.
+        return -vertical * MAX_DEGREES / height.coerceAtLeast(1) + 0f to horizontal * MAX_DEGREES / width.coerceAtLeast(1)
     }
 }
 

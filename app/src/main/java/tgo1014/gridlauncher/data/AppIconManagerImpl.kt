@@ -48,11 +48,13 @@ class AppIconManagerImpl @Inject constructor(
             val bitmap = adaptive?.let { renderLayers(listOfNotNull(it.background, it.foreground)) } ?: drawable.toBitmap(SIZE, SIZE)
             // Written to a sibling and renamed, so a reader never decodes half a file.
             write(bitmap, file)
-            glyph.delete()
-            val mark = adaptive?.let { it.monochrome ?: it.foreground }?.let { renderLayers(listOf(it)) }
-            if (mark != null && isGlyph(mark)) write(mark, glyph)
+            // The glyph is an extra. Failing to draw one must never cost the app its icon.
+            runCatching {
+                val mark = adaptive?.let { it.monochrome ?: it.foreground }?.let { renderLayers(listOf(it)) }
+                if (mark != null && isGlyph(mark)) write(mark, glyph) else glyph.delete()
+            }
             context.cacheDir.listFiles()?.filter {
-                it != file && it != glyph && (it.name.startsWith(prefix) || it.name.startsWith(glyphPrefix) ||
+                it != file && it != glyph && !it.name.endsWith(".tmp") && (it.name.startsWith(prefix) || it.name.startsWith(glyphPrefix) ||
                     it.name.startsWith("${packageName}_default_") || it.name == "${packageName}_icon.png" || it.name == "${packageName}_bg.png")
             }?.forEach { it.delete() }
         }
@@ -69,9 +71,14 @@ class AppIconManagerImpl @Inject constructor(
     }
 
     private fun write(bitmap: Bitmap, target: File) {
-        val staging = File(target.parentFile, target.name + ".tmp")
-        staging.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        if (!staging.renameTo(target)) { staging.copyTo(target, overwrite = true); staging.delete() }
+        // Two refreshes can cache the same icon at once - startup and a package broadcast do - so
+        // each writes a staging file of its own. Whichever rename lands second replaces an identical
+        // file, and a rename that loses outright still leaves a complete icon in place.
+        val staging = File.createTempFile(target.name, ".tmp", target.parentFile)
+        try {
+            staging.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            if (!staging.renameTo(target) && !target.exists()) staging.copyTo(target, overwrite = true)
+        } finally { staging.delete() }
     }
 
     /**

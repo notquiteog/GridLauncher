@@ -70,6 +70,9 @@ fun TileLayout(
             // Where the tile sits in the window, for the turnstile. A plain holder rather than
             // state: it is only read while the turnstile is drawing, and must not recompose anything.
             val placed = remember { FloatArray(2) }
+            val windows = tgo1014.gridlauncher.ui.theme.LocalTileWindows.current
+            val window_ = windows != null && LocalGlass.current.seeThrough && tile.tileColor == null && !tile.isGroup && tile.widgetId < 0
+            DisposableEffect(tile.id, window_) { onDispose { windows?.remove(tile.id) } }
             val position by animateIntOffsetAsState(target, if (motion) spring(dampingRatio = .86f, stiffness = 420f) else snap(), label = "Tile position")
             val dimensions by animateIntSizeAsState(size, if (motion) spring(dampingRatio = .9f, stiffness = 400f) else snap(), label = "Tile size")
             GridTile(tile, hazeState = hazeState, tileSettings = tileSettings, isEditMode = editingLayout,
@@ -85,7 +88,10 @@ fun TileLayout(
                     onItemDropped(item, kotlin.math.round(dx / pixels).toInt(), to - from)
                 },
                 modifier = Modifier.fillMaxSize().padding(2.dp)
-                    .onPlaced { val at = it.positionInWindow(); placed[0] = at.x; placed[1] = at.y }
+                    .onPlaced {
+                        val at = it.positionInWindow(); placed[0] = at.x; placed[1] = at.y
+                        if (window_) windows?.set(tile.id, androidx.compose.ui.geometry.Rect(at, androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat())))
+                    }
                     .graphicsLayer {
                         val progress = turnstile()
                         // Every property is set on every pass, at rest included, so a layer can

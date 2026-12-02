@@ -114,16 +114,18 @@ fun GridTile(
     val glass = LocalGlass.current
     // A group header is a caption on the wallpaper, not a tile, so it has no plate of its own.
     // Accent tiles is the Windows Phone 8 look: one colour for every app, unless a tile was given its own.
-    val tileColor = if (item.isGroup) Color.Transparent
-        else Color(item.tileColor ?: (if (tileSettings.accentTiles) null else item.app.icon.edgeColor) ?: tileSettings.accentColor).copy(alpha = 1f)
+    val seeThrough = glass.seeThrough && item.tileColor == null && !item.isGroup && item.widgetId < 0
+    val small = item.width == 1 && item.height == 1 && tileSettings.gridColumns >= 6
+    val tileColor = if (item.isGroup || seeThrough) Color.Transparent
+        else Color(item.tileColor ?: (if (tileSettings.accentTiles || item.app.icon.pale) null else item.app.icon.edgeColor) ?: tileSettings.accentColor).copy(alpha = 1f)
     var recentPhotos by remember { mutableStateOf<List<String>>(emptyList()) }
     // A Photos hub with no picks borrows the library itself; chosen photos always win.
     val photoSource = if (item.photoUris.isNotEmpty()) item.photoUris else recentPhotos
     // Photo content brings its own contrast, so its overlay text is always white.
     // High contrast is the user's own a11y preference, so the label pushes to the extremes.
-    val tileInk = if (item.isGroup) glass.ink else if (photoSource.isNotEmpty()) Color.White
+    val tileInk = if (item.isGroup) glass.ink else if (photoSource.isNotEmpty() || seeThrough) Color.White
     else if (glass.highContrast) (if (tileColor.luminance() > .5f) Color.Black else Color.White)
-    else tgo1014.gridlauncher.ui.theme.readableInk(tileColor)
+    else tgo1014.gridlauncher.ui.theme.plateInk(tileColor)
     var showNativeActions by remember { mutableStateOf(false) }
     var showPreview by remember { mutableStateOf(false) }
     var showPeek by remember { mutableStateOf(false) }
@@ -144,6 +146,7 @@ fun GridTile(
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { permissionRevision++ }
     var showFolder by remember { mutableStateOf(false) }
     var showHub by remember { mutableStateOf(false) }
+    var showWeather by remember { mutableStateOf(false) }
     // A call takes the tile over rather than sitting beside the last message: it is the one thing
     // happening on this app right now, and it is what the user opened the launcher to deal with.
     // Both steps are remembered, because a full screen of tiles would otherwise re-project every
@@ -177,6 +180,7 @@ fun GridTile(
                 if (item.app.packageName == BuiltInTiles.PHOTOS && item.photoUris.isEmpty()) {
                     recentPhotos = withContext(Dispatchers.IO) { PhotoTiles.recent(context).map { it.uri } }
                 }
+                if (item.app.packageName == BuiltInTiles.WEATHER) tgo1014.gridlauncher.live.WeatherTiles.refresh(context)
                 if (item.app.packageName == BuiltInTiles.MUSIC) withContext(Dispatchers.IO) { MediaTiles.refresh(context) }
                 // Only the hubs do provider work; a plain app tile reads its notifications instead.
                 detail = if (tileSettings.liveTilesEnabled && isHub) withContext(Dispatchers.IO) { BuiltInTiles.detail(context, item.app.packageName) } else null
@@ -192,6 +196,7 @@ fun GridTile(
             item.app.packageName == BuiltInTiles.CALENDAR && !BuiltInTiles.granted(context, Manifest.permission.READ_CALENDAR) -> permission.launch(Manifest.permission.READ_CALENDAR)
             item.app.packageName == BuiltInTiles.PEOPLE && !BuiltInTiles.granted(context, Manifest.permission.READ_CONTACTS) -> permission.launch(Manifest.permission.READ_CONTACTS)
             item.app.packageName == BuiltInTiles.PHOTOS && item.photoUris.isEmpty() && !PhotoTiles.permission(context) -> permission.launch(PhotoTiles.permissionName())
+            item.app.packageName == BuiltInTiles.WEATHER -> showWeather = true
             people.isNotEmpty() -> if (item.app.packageName == BuiltInTiles.PEOPLE) showHub = true else showPeople = true
             item.photoUris.isNotEmpty() -> runCatching { context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(android.net.Uri.parse(item.photoUris[page.mod(item.photoUris.size)]), "image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
             photoSource.isNotEmpty() -> runCatching { context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(android.net.Uri.parse(photoSource[page.mod(photoSource.size)]), "image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
@@ -217,7 +222,9 @@ fun GridTile(
                 cameraDistance = 16f * density
             } else { rotationX = 0f; rotationY = 0f }
             shape = RectangleShape; shadowElevation = if (lifted) 26.dp.toPx() else 0f
-        }.clip(RectangleShape).background(tileColor)
+        }.clip(RectangleShape).background(if (seeThrough) Color.Black.copy(alpha = .2f) else tileColor)
+        // A breath of the accent, so a tile is still a tile over a wallpaper that is itself black.
+        .background(if (seeThrough) Color(tileSettings.accentColor).copy(alpha = .1f) else Color.Transparent)
         .pointerInput(isEditMode, item.id, item.positionPinned) {
             if (!isEditMode || item.positionPinned) return@pointerInput
             // Watches the Initial pass so the drag wins over the tile's own click handling.
@@ -294,6 +301,8 @@ fun GridTile(
             }
             val expanded = maxWidth >= 86.dp && maxHeight >= 86.dp
             val isMusic = item.app.packageName == BuiltInTiles.MUSIC
+            val forecast by tgo1014.gridlauncher.live.WeatherTiles.weather.collectAsStateWithLifecycle()
+            val wideWeather = forecast?.takeIf { item.app.packageName == BuiltInTiles.WEATHER && item.width >= 2 && tileSettings.liveTilesEnabled }
             val preview = matching.getOrNull(page.mod(matching.size.coerceAtLeast(1)))
             val previewed = preview?.takeIf { tileSettings.showNotificationText && !glass.quiet }
             if (call != null) {
@@ -306,6 +315,8 @@ fun GridTile(
                     top = 10.dp,
                     bottom = if (tileSettings.isAppLabelsHidden) 8.dp else (if (expanded) 30.dp else 22.dp),
                 ), contentAlignment = Alignment.CenterStart) { CallTilePanel(call, tileInk, expanded) }
+            } else if (wideWeather != null && expanded) {
+                WeatherTile(wideWeather, tileInk, Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = if (tileSettings.isAppLabelsHidden) 6.dp else 34.dp))
             } else if (isMusic && expanded) {
                 NowPlayingTile(nowPlaying, Modifier.fillMaxSize().padding(10.dp), ink = tileInk,
                     onToggle = { MediaTiles.togglePlayPause() }, onNext = { MediaTiles.next() }, onPrevious = { MediaTiles.previous() })
@@ -316,7 +327,7 @@ fun GridTile(
                 TileTurn(key = live, modifier = Modifier.fillMaxSize().padding(12.dp).padding(bottom = if (preview?.actions?.isNotEmpty() == true && item.width >= 2) 60.dp else 24.dp)) {
                     val content = live
                     Column(verticalArrangement = Arrangement.Center, modifier = Modifier.fillMaxSize()) {
-                        Text(content.first, color = tileInk, fontSize = if (item.app.packageName == BuiltInTiles.CLOCK || item.app.packageName == BuiltInTiles.BATTERY) 32.sp else 20.sp,
+                        Text(content.first, color = tileInk, fontSize = if (item.app.packageName == BuiltInTiles.CLOCK || item.app.packageName == BuiltInTiles.BATTERY || item.app.packageName == BuiltInTiles.WEATHER) 32.sp else 20.sp,
                             fontWeight = FontWeight.Light, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(content.second, color = tileInk, fontSize = 13.sp, maxLines = if (item.width >= 2) 3 else 2, overflow = TextOverflow.Ellipsis)
                         if (previewed != null && live == (previewed.title to previewed.line)) {
@@ -357,11 +368,11 @@ fun GridTile(
                     // two fifths of the tile, which is where Windows Phone put it - with room left
                     // for the name underneath.
                     val iconSize = minOf(maxWidth * .66f, maxHeight - if (tileSettings.isAppLabelsHidden) 12.dp else if (expanded) 34.dp else 22.dp).coerceAtLeast(24.dp)
-                    val place = Modifier.align(Alignment.Center).offset(y = if (tileSettings.isAppLabelsHidden) 0.dp else (-8).dp).size(iconSize)
+                    val place = Modifier.align(Alignment.Center).offset(y = if (tileSettings.isAppLabelsHidden || small) 0.dp else (-8).dp).size(if (small) minOf(maxWidth, maxHeight) * .7f else iconSize)
                     val glyph = item.app.icon.glyphFile
                     // A tile given its own colour has left its icon's colour behind, so the icon's
                     // plate would sit on it as a box; it carries the bare glyph instead.
-                    if (glyph != null && (tileSettings.accentTiles || tileSettings.iconTint || item.tileColor != null)) AppIconImage(glyph, place, 1f, tileInk, masked = false)
+                    if (glyph != null && (tileSettings.accentTiles || tileSettings.iconTint || item.tileColor != null || seeThrough || item.app.icon.pale)) AppIconImage(glyph, place, 1f, tileInk, masked = false)
                     else AppIconImage(item.app.icon.iconFile, place, item.app.icon.fill, if (tileSettings.iconTint) tileInk else null)
                 }
             }
@@ -373,7 +384,8 @@ fun GridTile(
             // The reference sets the name on the tile itself, bottom-left, and never centred: the
             // corner it sits in is the same corner the badge uses, so the label is held clear of
             // the badge by that badge's own width rather than by a fixed guess.
-            if (!tileSettings.isAppLabelsHidden && !isMusic && !item.isGroup) Text(item.app.name, color = tileInk, fontSize = if (expanded) 13.sp else 11.sp, maxLines = 2,
+            // A small tile on the fine grid is a glyph and nothing else, as it was on Windows Phone.
+            if (!tileSettings.isAppLabelsHidden && !isMusic && !item.isGroup && !small) Text(item.app.name, color = tileInk, fontSize = if (expanded) 13.sp else 11.sp, maxLines = 2,
                 textAlign = TextAlign.Start,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.BottomStart)
                     .padding(start = if (expanded) 10.dp else 4.dp, bottom = if (expanded) 10.dp else 3.dp)
@@ -412,6 +424,7 @@ fun GridTile(
     if (showPeek) TilePeek(item, tileSettings, { showPeek = false })
     if (showPeople) PeoplePreview(people, { showPeople = false })
     if (showHub) PeopleHub(people, { showHub = false })
+    if (showWeather) WeatherSheet { showWeather = false }
     if (showFolder) AlertDialog(onDismissRequest = { showFolder = false }, title = { Text(item.app.name) },
         text = { LazyColumn { items(item.children) { app -> TextButton(onClick = {
             showFolder = false

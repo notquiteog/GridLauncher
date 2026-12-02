@@ -68,6 +68,11 @@ data class TileSettings(
     val accentTiles: Boolean = false,
     /** The turnstile: tiles swing away on their hinge when an app opens and swing back on return. */
     val turnstile: Boolean = true,
+    /**
+     * Windows Phone 8.1's Start background: the page between the tiles is solid and the tiles are
+     * windows onto the wallpaper. A tile that was given its own colour stays solid.
+     */
+    val seeThroughTiles: Boolean = false,
     /** Enter in the search box opens the first app it found. */
     val searchLaunchesFirst: Boolean = true,
 ) {
