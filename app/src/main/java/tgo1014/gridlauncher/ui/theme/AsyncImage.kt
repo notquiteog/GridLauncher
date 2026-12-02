@@ -12,7 +12,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
@@ -32,15 +31,11 @@ import kotlin.math.pow
 import kotlin.math.sin
 
 /**
- * Renders an app icon in a single flat color, the way themed icons look. Each output row keeps only
- * one channel, so the whole artwork collapses to that color while the alpha still decides the shape.
+ * Renders an app icon in a single flat color, the way themed icons look: the colour replaces the
+ * artwork and the artwork's own alpha still decides the shape. This used to be a colour matrix
+ * whose alpha row was a constant, which drew every tinted icon fully transparent.
  */
-fun appIconTint(color: Color): ColorFilter = ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(
-    0f, 0f, 0f, 0f, color.red,
-    0f, 0f, 0f, 0f, color.green,
-    0f, 0f, 0f, 0f, color.blue,
-    0f, 0f, 0f, 0f, color.alpha,
-)))
+fun appIconTint(color: Color): ColorFilter = ColorFilter.tint(color, androidx.compose.ui.graphics.BlendMode.SrcIn)
 
 /**
  * Loads the launcher's own cached icon. [fill] is how much of the icon's canvas the app actually
