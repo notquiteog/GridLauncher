@@ -208,6 +208,18 @@ class LauncherTest {
         compose.onNodeWithText("Remove").performClick()
         compose.waitUntil(5000) { runBlocking { compose.activity.appsManager.homeGridFlow.first().isEmpty() } }
     }
+    @Test fun editBadgesResizeAndUnpinWithoutOpeningTheSheet() {
+        seed(listOf(GridItem(1, App("Battery", BuiltInTiles.BATTERY), 1)))
+        compose.onNodeWithText("All apps").performClick()
+        compose.onNodeWithText("Edit layout").performClick()
+        compose.onNodeWithContentDescription("Resize Battery").performClick()
+        compose.waitUntil(5000) { runBlocking { compose.activity.appsManager.homeGridFlow.first().first().let { it.width == 2 && it.height == 1 } } }
+        compose.onNodeWithContentDescription("Resize Battery").performClick()
+        compose.waitUntil(5000) { runBlocking { compose.activity.appsManager.homeGridFlow.first().first().let { it.width == 2 && it.height == 2 } } }
+        compose.onNodeWithText("Edit tile").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Unpin Battery").performClick()
+        compose.waitUntil(5000) { runBlocking { compose.activity.appsManager.homeGridFlow.first().isEmpty() } }
+    }
     @Test fun builtInTilesSurviveActivityRecreationAndPackageRefresh() {
         seed(listOf(GridItem(1, App("Clock", BuiltInTiles.CLOCK), 1)))
         compose.activityRule.scenario.recreate()

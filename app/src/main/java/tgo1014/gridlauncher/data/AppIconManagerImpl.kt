@@ -8,6 +8,8 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.drawable.AdaptiveIconDrawable
+import android.graphics.drawable.Drawable
 import androidx.core.graphics.drawable.toBitmap
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.withContext
@@ -33,13 +35,25 @@ class AppIconManagerImpl @Inject constructor(
     override suspend fun getIcon(packageName: String): Icon = withContext(dispatcherProvider.io) {
         @Suppress("DEPRECATION")
         val updated = packageManager.getPackageInfo(packageName, 0).lastUpdateTime
-        val prefix = "${packageName}_default_"
+        // "tile" replaced "default" when icons stopped being cached through the system mask: an
+        // adaptive icon is now stored as the whole square it was designed on, so a tile can run
+        // its colour to its own corners the way a Windows Phone tile did.
+        val prefix = "${packageName}_tile_"
+        val glyphPrefix = "${packageName}_glyph_"
         val file = File(context.cacheDir, "$prefix$updated.png")
+        val glyph = File(context.cacheDir, "$glyphPrefix$updated.png")
         if (!file.exists()) {
-            val bitmap = packageManager.getApplicationIcon(packageName).toBitmap(256, 256)
-            file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            val drawable = packageManager.getApplicationIcon(packageName)
+            val adaptive = drawable as? AdaptiveIconDrawable
+            val bitmap = adaptive?.let { renderLayers(listOfNotNull(it.background, it.foreground)) } ?: drawable.toBitmap(SIZE, SIZE)
+            // Written to a sibling and renamed, so a reader never decodes half a file.
+            write(bitmap, file)
+            glyph.delete()
+            val mark = adaptive?.let { it.monochrome ?: it.foreground }?.let { renderLayers(listOf(it)) }
+            if (mark != null && isGlyph(mark)) write(mark, glyph)
             context.cacheDir.listFiles()?.filter {
-                it != file && (it.name.startsWith(prefix) || it.name == "${packageName}_icon.png" || it.name == "${packageName}_bg.png")
+                it != file && it != glyph && (it.name.startsWith(prefix) || it.name.startsWith(glyphPrefix) ||
+                    it.name.startsWith("${packageName}_default_") || it.name == "${packageName}_icon.png" || it.name == "${packageName}_bg.png")
             }?.forEach { it.delete() }
         }
         val bitmap = BitmapFactory.decodeFile(file.absolutePath)
@@ -50,7 +64,40 @@ class AppIconManagerImpl @Inject constructor(
             measured.recycle()
             edge to opticalScale(pixels, measured.width, measured.height)
         }
-        Icon(iconFilePath = file.absolutePath, edgeColor = edges?.first, fill = edges?.second ?: 1f)
+        Icon(iconFilePath = file.absolutePath, edgeColor = edges?.first, fill = edges?.second ?: 1f,
+            glyphFilePath = glyph.takeIf { it.exists() }?.absolutePath)
+    }
+
+    private fun write(bitmap: Bitmap, target: File) {
+        val staging = File(target.parentFile, target.name + ".tmp")
+        staging.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        if (!staging.renameTo(target)) { staging.copyTo(target, overwrite = true); staging.delete() }
+    }
+
+    /**
+     * Draws adaptive-icon layers unmasked. A layer is a 108dp canvas of which the middle 72dp is
+     * the part a launcher shows, so the layers are drawn half as large again and the outer sixth
+     * on every side falls off the bitmap.
+     */
+    private fun renderLayers(layers: List<Drawable>): Bitmap {
+        val bitmap = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val full = SIZE * 108 / 72
+        val inset = (full - SIZE) / 2
+        layers.forEach { layer ->
+            val bounds = Rect(layer.bounds)
+            layer.setBounds(-inset, -inset, full - inset, full - inset)
+            layer.draw(canvas)
+            layer.bounds = bounds
+        }
+        return bitmap
+    }
+
+    /** A layer only works as a glyph if it has a shape: a layer that fills its square has none. */
+    private fun isGlyph(bitmap: Bitmap): Boolean {
+        val pixels = IntArray(bitmap.width * bitmap.height)
+        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        return glyphCoverage(pixels) in 0.02f..0.80f
     }
 
     /**
@@ -72,4 +119,10 @@ class AppIconManagerImpl @Inject constructor(
         val longest = maxOf(right - left + 1, bottom - top + 1).toFloat()
         return (longest / maxOf(width, height)).coerceIn(0.35f, 1f)
     }
+
+    private companion object { const val SIZE = 256 }
 }
+
+/** The share of a layer that is painted at all, which is what tells a glyph from a filled plate. */
+internal fun glyphCoverage(pixels: IntArray): Float =
+    if (pixels.isEmpty()) 0f else pixels.count { (it ushr 24) > 40 }.toFloat() / pixels.size

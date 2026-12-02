@@ -1,5 +1,7 @@
 package tgo1014.gridlauncher.ui.theme
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -52,9 +54,10 @@ fun appIconTint(color: Color): ColorFilter = ColorFilter.colorMatrix(ColorMatrix
  * rather than a shape.
  */
 @Composable
-fun AppIconImage(model: Any?, modifier: Modifier, fill: Float = 1f, tint: Color? = null) {
+fun AppIconImage(model: Any?, modifier: Modifier, fill: Float = 1f, tint: Color? = null, masked: Boolean = true) {
     val scale = 1f / fill.coerceIn(0.35f, 1f)
-    val mask = IconShape.of(LocalGlass.current.settings.iconShape).shape()
+    // A bare glyph has no plate to shape, so it is drawn as it is.
+    val mask = if (masked) IconShape.of(LocalGlass.current.settings.iconShape).shape() else null
     val context = LocalContext.current
     // AppIconManager already bounds these images to 256px. Decode that original consistently:
     // reusing a thumbnail sampled for a previous tile size changes icon edges in the app list.
@@ -72,6 +75,24 @@ fun AppIconImage(model: Any?, modifier: Modifier, fill: Float = 1f, tint: Color?
         contentScale = ContentScale.Fit,
         colorFilter = tint?.let { appIconTint(it) },
     )
+}
+
+/**
+ * An app's mark wherever it is shown small and on its own: the app list, the hotseat, the
+ * suggestion row. Normally that is simply its icon. With accent tiles on it is what Windows Phone
+ * drew in its app list - a square of the accent colour carrying the app's glyph in one ink - for
+ * every app that publishes a glyph to draw.
+ */
+@Composable
+fun AppPlate(app: tgo1014.gridlauncher.domain.models.App, modifier: Modifier) {
+    val settings = LocalGlass.current.settings
+    val glyph = app.icon.glyphFile
+    if (settings.accentTiles && glyph != null) {
+        val plate = Color(settings.accentColor).copy(alpha = 1f)
+        androidx.compose.foundation.layout.Box(modifier.then(Modifier.background(plate)), contentAlignment = Alignment.Center) {
+            AppIconImage(glyph, Modifier.fillMaxSize(), 1f, readableInk(plate), masked = false)
+        }
+    } else AppIconImage(app.icon.iconFile, modifier, app.icon.fill)
 }
 
 /** The chosen shape as a mask, or nothing at all for full bleed, which is how icons were drawn before. */

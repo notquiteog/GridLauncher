@@ -276,8 +276,24 @@ class HomeScreenViewModel @Inject constructor(
     }
 
     fun onTileEvent(event: TileEvent) = viewModelScope.launch {
+        // The badges on a tile name their own tile, so they work with no sheet open.
+        if (event is TileEvent.OnQuickUnpin) {
+            removeFromGridUseCase(event.item, settingsRepository.tileSettingsFlow.first().gridColumns).onSuccess {
+                if (event.item.widgetId >= 0 && !profiles.widgetInUse(event.item.widgetId)) android.appwidget.AppWidgetHost(context, 1701).deleteAppWidgetId(event.item.widgetId)
+            }.onFailure(::toast)
+            return@launch
+        }
+        if (event is TileEvent.OnQuickResize) {
+            val grid = appsManager.homeGridFlow.first()
+            val current = grid.firstOrNull { it.id == event.item.id } ?: return@launch
+            val columns = settingsRepository.tileSettingsFlow.first().gridColumns
+            val (width, height) = tgo1014.gridlauncher.domain.TileSizes.next(current.width, current.height, columns)
+            runCatching { appsManager.setGrid(tgo1014.gridlauncher.domain.GridPlacement.update(grid, current.copy(width = width, height = height), columns)) }.onFailure(::toast)
+            return@launch
+        }
         val item = _stateFlow.value.itemBeingEdited ?: return@launch
         when (event) {
+            is TileEvent.OnQuickUnpin, is TileEvent.OnQuickResize -> Unit
             is TileEvent.OnCellSize -> {
                 val grid = appsManager.homeGridFlow.first()
                 appsManager.setGrid(tgo1014.gridlauncher.domain.GridPlacement.update(grid, item.copy(width = event.width, height = event.height), settingsRepository.tileSettingsFlow.first().gridColumns))

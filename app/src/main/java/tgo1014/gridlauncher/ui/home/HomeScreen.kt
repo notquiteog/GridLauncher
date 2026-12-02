@@ -157,7 +157,8 @@ private fun HomeScreen(
     colorScheme = if (state.tileSettings.darkTheme) androidx.compose.material3.darkColorScheme(
         primary = accent, onPrimary = Color.White, primaryContainer = accent, onPrimaryContainer = Color.White,
         background = Color.Black, surface = Color(0xFF141414))
-    else androidx.compose.material3.lightColorScheme(primary = accent, onPrimary = Color.White, primaryContainer = accent, onPrimaryContainer = Color.White)
+    else androidx.compose.material3.lightColorScheme(primary = accent, onPrimary = Color.White, primaryContainer = accent, onPrimaryContainer = Color.White),
+    typography = tgo1014.gridlauncher.ui.theme.gridTypography(state.tileSettings.systemFont),
 ) { Box(Modifier.background(androidx.compose.material3.MaterialTheme.colorScheme.background)) {
     // Continuum: a desktop window or large screen gets Start and All apps side by side, the way
     // Continuum gave a phone a desktop-sized shell. Touch layouts keep the single-column pager.

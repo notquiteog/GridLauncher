@@ -101,9 +101,8 @@ fun SettingsBottomSheet(
             HourOrStepSlider(tileSettings.tilesAcross.coerceIn(2, 6).toFloat(), 2f..6f, 3, "Tiles") { onSettingsEvent(SettingsEvent.OnSettingsUpdated(tileSettings.copy(tilesAcross = it))) }
             Text("2–6 whole cells per row. Default: 3. Pinned positions stay fixed; unpin them before choosing a width they cannot fit.", style = MaterialTheme.typography.bodySmall)
             Text("Accent color", style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                listOf(0xFF0078D7, 0xFF008A00, 0xFFB4009E, 0xFFD24726, 0xFF643EBF, 0xFF006D77).forEach { color ->
-                    val name = tgo1014.gridlauncher.ui.theme.accentName(color)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                tgo1014.gridlauncher.ui.theme.accentPalette.forEach { (color, name) ->
                     Box(Modifier.size(48.dp).selectable(selected = tileSettings.accentColor == color,
                         role = androidx.compose.ui.semantics.Role.RadioButton,
                         onClick = { onSettingsEvent(SettingsEvent.OnSettingsUpdated(tileSettings.copy(accentColor = color))) })
@@ -116,7 +115,16 @@ fun SettingsBottomSheet(
             SettingSwitch("Use wallpaper colors", tileSettings.wallpaperTint) { onSettingsEvent(SettingsEvent.OnSettingsUpdated(tileSettings.copy(wallpaperTint = it))) }
             SettingSwitch("Reduce motion", tileSettings.reduceMotion) { onSettingsEvent(SettingsEvent.OnSettingsUpdated(tileSettings.copy(reduceMotion = it))) }
             SettingSwitch("One-handed layout", tileSettings.oneHanded) { onSettingsEvent(SettingsEvent.OnSettingsUpdated(tileSettings.copy(oneHanded = it))) }
-            SettingSwitch("Start header", tileSettings.showStartHeader) { onSettingsEvent(SettingsEvent.OnSettingsUpdated(tileSettings.copy(showStartHeader = it))) }
+            SettingSwitch("Date header on Start", tileSettings.showStartHeader) { onSettingsEvent(SettingsEvent.OnSettingsUpdated(tileSettings.copy(showStartHeader = it))) }
+            Text("Off by default: Windows Phone began its tiles directly under the status bar.", style = MaterialTheme.typography.bodySmall)
+            Text("Windows Phone look", style = MaterialTheme.typography.titleMedium)
+            SettingSwitch("Accent tiles", tileSettings.accentTiles) { onSettingsEvent(SettingsEvent.OnSettingsUpdated(tileSettings.copy(accentTiles = it))) }
+            Text("Every app tile takes your accent color and shows the app's glyph in one flat ink, as Windows Phone 8 did. A color you set on a tile still wins, and an app with no separate glyph keeps its own icon.", style = MaterialTheme.typography.bodySmall)
+            SettingSwitch("Turnstile when opening apps", tileSettings.turnstile) { onSettingsEvent(SettingsEvent.OnSettingsUpdated(tileSettings.copy(turnstile = it))) }
+            Text("Tiles swing away on a hinge when an app opens and swing back when you return. Follows Reduce motion.", style = MaterialTheme.typography.bodySmall)
+            SettingSwitch("Use the device font", tileSettings.systemFont) { onSettingsEvent(SettingsEvent.OnSettingsUpdated(tileSettings.copy(systemFont = it))) }
+            Text("Start is set in Selawik, Microsoft's open Segoe-metric typeface. Turn this on for your device's own font.", style = MaterialTheme.typography.bodySmall)
+            SettingSwitch("Enter opens the first search result", tileSettings.searchLaunchesFirst) { onSettingsEvent(SettingsEvent.OnSettingsUpdated(tileSettings.copy(searchLaunchesFirst = it))) }
             Text("All apps order", style = MaterialTheme.typography.titleMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("alphabetical" to "A–Z", "frequent" to "Most used", "recent" to "Recent").forEach { (key, label) ->

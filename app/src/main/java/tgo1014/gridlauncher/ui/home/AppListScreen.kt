@@ -26,6 +26,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListState
@@ -141,7 +142,12 @@ fun AppListScreen(
         // fixed-height child wherever in the column it sits.
         OutlinedTextField(state.filterString, onFilterTextChanged, shape = RectangleShape,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+            // Enter opens what the search found, which is what typing a name and pressing Enter
+            // has always meant: the first app in the list, and nothing when there is none.
+            keyboardActions = KeyboardActions(onSearch = {
+                keyboard?.hide()
+                if (state.tileSettings.searchLaunchesFirst && state.filterString.isNotBlank()) ordered.firstOrNull()?.let(onAppClicked)
+            }),
             leadingIcon = if (voiceAvailable) { {
                 IconButton(onClick = {
                     runCatching { voice.launch(DrawerSearch.voiceIntent()) }.onFailure {
@@ -222,10 +228,16 @@ fun AppListScreen(
                     // it still reads as a heading rather than as a stray letter.
                     item(key = "letter:$letter") {
                         if (state.tileSettings.drawerSort == "alphabetical") {
-                            TextButton(onClick = { alphabet = true }, shape = RectangleShape,
-                                contentPadding = PaddingValues(0.dp), modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, LocalGlass.current.accent)) {
-                                Text(letter, fontSize = 24.sp, fontWeight = FontWeight.Light, color = LocalGlass.current.accent)
+                            // Windows Phone headed each letter with a small tile of the accent
+                            // colour, the letter set low in its corner, and tapping it opened the
+                            // whole alphabet.
+                            val plate = LocalGlass.current.accent.copy(alpha = 1f)
+                            Box(Modifier.padding(top = 6.dp).size(48.dp).background(plate)
+                                .clickable(onClickLabel = "Jump to another letter") { alphabet = true }
+                                .semantics { contentDescription = "$letter, jump to another letter" }) {
+                                Text(letter, fontSize = 24.sp, fontWeight = tgo1014.gridlauncher.ui.theme.SemiLight,
+                                    color = tgo1014.gridlauncher.ui.theme.readableInk(plate), lineHeight = 26.sp,
+                                    modifier = Modifier.align(Alignment.BottomStart).padding(start = 6.dp, bottom = 2.dp))
                             }
                         } else Text(letter, fontSize = 20.sp, fontWeight = FontWeight.Light,
                             color = headerInk, modifier = Modifier.padding(vertical = 12.dp))
@@ -241,8 +253,8 @@ fun AppListScreen(
                         Box {
                             Row(Modifier.fillMaxWidth().combinedClickable(onClick = { onAppClicked(app) }, onLongClick = { menu = true }).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 // Compact marks leave the light app names as the main reading line.
-                                AppIconImage(app.icon.iconFile, Modifier.size(44.dp), app.icon.fill)
-                                Text(app.name, color = ink, fontSize = 22.sp, fontWeight = if (LocalGlass.current.highContrast) FontWeight.Medium else FontWeight.Light, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                tgo1014.gridlauncher.ui.theme.AppPlate(app, Modifier.size(48.dp))
+                                Text(app.name, color = ink, fontSize = 22.sp, fontWeight = if (LocalGlass.current.highContrast) FontWeight.Medium else tgo1014.gridlauncher.ui.theme.SemiLight, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f).padding(start = 16.dp))
                             }
                             DropdownMenu(menu, { menu = false }) {
@@ -277,15 +289,56 @@ fun AppListScreen(
             }
         }
     }
-    if (alphabet && state.tileSettings.drawerSort == "alphabetical") AlertDialog(onDismissRequest = { alphabet = false }, title = { Text("Jump to letter") }, text = {
-        Column { grouped.keys.toList().chunked(5).forEach { row -> Row {
-            row.forEach { letter -> TextButton(onClick = {
-                val index = headerAt(grouped) { it == letter }
-                alphabet = false; scope.launch { listState.scrollToItem(index) }
-            }, modifier = Modifier.weight(1f)) { Text(letter, fontSize = 22.sp) } }
-        } } }
-    }, confirmButton = { TextButton(onClick = { alphabet = false }) { Text("Close") } })
+    if (alphabet && state.tileSettings.drawerSort == "alphabetical") JumpGrid(
+        available = grouped.keys, dark = state.tileSettings.darkTheme, onDismiss = { alphabet = false },
+        onJump = { letter ->
+            val index = headerAt(grouped) { it == letter }
+            alphabet = false; scope.launch { listState.scrollToItem(index) }
+        })
 }
+}
+
+/**
+ * The Windows Phone jump grid: the whole alphabet as accent tiles over the dimmed list, four to a
+ * row. A letter no app starts with keeps its place, greyed and inert, so the grid is the same
+ * shape every time and a letter is always where the thumb remembers it. Anywhere off a tile, the
+ * Close control and Back all dismiss it.
+ */
+@Composable
+private fun JumpGrid(available: Set<String>, dark: Boolean, onDismiss: () -> Unit, onJump: (String) -> Unit) {
+    val glass = LocalGlass.current
+    val plate = glass.accent.copy(alpha = 1f)
+    val letters = remember { ('A'..'Z').map { it.toString() } + "#" }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        val shown = remember { androidx.compose.animation.core.Animatable(if (glass.motion) 0f else 1f) }
+        LaunchedEffect(Unit) { shown.animateTo(1f, androidx.compose.animation.core.tween(if (glass.motion) 180 else 0)) }
+        Box(Modifier.fillMaxSize().background((if (dark) Color.Black else Color.White).copy(alpha = .86f))
+            .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, onClick = onDismiss)
+            .systemBarsPadding().semantics { contentDescription = "Jump to letter" }, contentAlignment = Alignment.Center) {
+            Column(Modifier.widthIn(max = 420.dp).padding(horizontal = 24.dp).graphicsLayer {
+                alpha = shown.value; scaleX = .92f + .08f * shown.value; scaleY = scaleX
+            }.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                letters.chunked(4).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { letter ->
+                            val enabled = letter in available
+                            val fill = if (enabled) plate else if (dark) Color(0xFF2B2B2B) else Color(0xFFD0D0D0)
+                            Box(Modifier.weight(1f).aspectRatio(1f).background(fill)
+                                .clickable(enabled = enabled) { onJump(letter) }
+                                .semantics { contentDescription = if (enabled) "Jump to $letter" else "$letter, no apps" }) {
+                                Text(letter, fontSize = 30.sp, fontWeight = tgo1014.gridlauncher.ui.theme.SemiLight,
+                                    color = if (enabled) tgo1014.gridlauncher.ui.theme.readableInk(plate) else (if (dark) Color.White else Color.Black).copy(alpha = .35f),
+                                    modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 4.dp))
+                            }
+                        }
+                        repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+                TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("Close", color = if (dark) Color.White else Color.Black) }
+            }
+        }
+    }
 }
 
 /**

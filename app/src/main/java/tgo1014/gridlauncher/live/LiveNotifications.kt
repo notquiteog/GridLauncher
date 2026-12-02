@@ -25,7 +25,15 @@ data class TileNotification(
     val artwork: Bitmap? = null, val artworkIcon: Icon? = null, val avatar: Icon? = null, val messages: List<String> = emptyList(),
     val actions: List<Notification.Action> = emptyList(), val contentIntent: PendingIntent? = null,
     val people: List<String> = emptyList(), val semantic: Int = 0, val promoted: Boolean = false,
+    /**
+     * Android 17's own summary of this notification, when the system wrote one. It is derived from
+     * the notification's content, so it is held to exactly the same rules as [text]: memory only,
+     * never persisted, and hidden wherever the text would be.
+     */
+    val summary: String = "",
 ) {
+    /** What a tile says under the title: the system's summary where there is one, the text otherwise. */
+    val line: String get() = summary.ifBlank { text }
     val isNow: Boolean get() = ongoing && (progressMax > 0 || indeterminate || promoted || category in listOf(Notification.CATEGORY_TRANSPORT, Notification.CATEGORY_NAVIGATION, Notification.CATEGORY_STOPWATCH, Notification.CATEGORY_PROGRESS))
 }
 
@@ -73,8 +81,21 @@ object NotificationTiles {
 }
 
 class LiveNotificationService : NotificationListenerService() {
-    override fun onListenerConnected() { NotificationTiles.replace(runCatching { activeNotifications.mapNotNull { it.toTile() } }.getOrDefault(emptyList())); LiveTileWidget.refresh(this) }
-    override fun onNotificationPosted(sbn: StatusBarNotification) { val tile = sbn.toTile(); if (tile == null) NotificationTiles.remove(sbn.key) else NotificationTiles.post(tile); LiveTileWidget.refresh(this) }
+    override fun onListenerConnected() { NotificationTiles.replace(runCatching { activeNotifications.mapNotNull { it.toTile()?.summarized(it) } }.getOrDefault(emptyList())); LiveTileWidget.refresh(this) }
+    override fun onNotificationPosted(sbn: StatusBarNotification) { val tile = sbn.toTile()?.summarized(sbn); if (tile == null) NotificationTiles.remove(sbn.key) else NotificationTiles.post(tile); LiveTileWidget.refresh(this) }
+    // A summary is written after the notification arrives, and reaches a listener as a ranking
+    // change rather than as a new post, so the tiles are re-read when the ranking moves.
+    override fun onNotificationRankingUpdate(rankingMap: RankingMap?) {
+        val current = NotificationTiles.notifications.value
+        val updated = current.map { tile -> tile.copy(summary = summaryFor(tile.key, rankingMap).ifBlank { tile.summary }) }
+        if (updated != current) { NotificationTiles.replace(updated); LiveTileWidget.refresh(this) }
+    }
+    private fun TileNotification.summarized(sbn: StatusBarNotification) =
+        if (sbn.notification.hasSummarizedContent()) copy(summary = summaryFor(sbn.key, runCatching { currentRanking }.getOrNull())) else this
+    private fun summaryFor(key: String, map: RankingMap?): String = runCatching {
+        val ranking = Ranking()
+        if (map?.getRanking(key, ranking) == true) ranking.summarization?.trim()?.take(1000).orEmpty() else ""
+    }.getOrDefault("")
     override fun onNotificationRemoved(sbn: StatusBarNotification) { NotificationTiles.remove(sbn.key); LiveTileWidget.refresh(this) }
     override fun onListenerDisconnected() { NotificationTiles.replace(emptyList()) }
     override fun onDestroy() { NotificationTiles.replace(emptyList()); super.onDestroy() }

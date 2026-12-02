@@ -22,7 +22,8 @@ data class TileSettings(
     val quietEndHour: Int = 7,
     val showTileCounts: Boolean = true,
     val stackNotifications: Boolean = true,
-    val showStartHeader: Boolean = true,
+    /** Windows Phone's Start had no header at all: the tiles began under the status bar. */
+    val showStartHeader: Boolean = false,
     /** Package names for the hotseat, in order. Lives outside the packed grid on purpose. */
     val hotseat: List<String> = emptyList(),
     /** A1Z26, most used, or recently used. */
@@ -58,6 +59,17 @@ data class TileSettings(
      * `SearchPersistence`, which is where that is enforced rather than here.
      */
     val searchIndexEnabled: Boolean = false,
+    /** Selawik, the open Segoe stand-in, is the default face; this hands text back to the device font. */
+    val systemFont: Boolean = false,
+    /**
+     * Windows Phone 8 tiles: every app tile takes the accent colour and carries its glyph in one
+     * flat ink, instead of each tile taking its own icon's colour. A colour set on a tile still wins.
+     */
+    val accentTiles: Boolean = false,
+    /** The turnstile: tiles swing away on their hinge when an app opens and swing back on return. */
+    val turnstile: Boolean = true,
+    /** Enter in the search box opens the first app it found. */
+    val searchLaunchesFirst: Boolean = true,
 ) {
 
     val gridColumns: Int get() = tilesAcross.coerceIn(2, 6)

@@ -13,6 +13,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.asImageBitmap
 
 import android.Manifest
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import android.app.KeyguardManager
 import android.appwidget.AppWidgetManager
 import android.content.Intent
@@ -100,6 +102,7 @@ fun GridTile(
     item: GridItem, hazeState: HazeState? = null, onFolder: ((GridItem) -> Unit)? = null, modifier: Modifier = Modifier, tileSettings: TileSettings = TileSettings(),
     isEditMode: Boolean = false, onItemDropped: (GridItem, Float, Float) -> Unit = { _, _, _ -> }, onItemClicked: (GridItem) -> Unit = {}, onItemLongClicked: (GridItem) -> Unit = {},
     isKeyboardFocused: Boolean = false, onFocus: () -> Unit = {},
+    onQuickEdit: (tgo1014.gridlauncher.ui.models.TileEvent) -> Unit = {},
     /**
      * Set only when this tile is being drawn magnified inside [TilePeek]. It is what turns every
      * gesture into a gesture on the peek: a tap does nothing, a long press does nothing, and a
@@ -109,13 +112,16 @@ fun GridTile(
 ) {
     val context = LocalContext.current
     val glass = LocalGlass.current
-    val tileColor = Color(item.tileColor ?: item.app.icon.edgeColor ?: tileSettings.accentColor).copy(alpha = 1f)
+    // A group header is a caption on the wallpaper, not a tile, so it has no plate of its own.
+    // Accent tiles is the Windows Phone 8 look: one colour for every app, unless a tile was given its own.
+    val tileColor = if (item.isGroup) Color.Transparent
+        else Color(item.tileColor ?: (if (tileSettings.accentTiles) null else item.app.icon.edgeColor) ?: tileSettings.accentColor).copy(alpha = 1f)
     var recentPhotos by remember { mutableStateOf<List<String>>(emptyList()) }
     // A Photos hub with no picks borrows the library itself; chosen photos always win.
     val photoSource = if (item.photoUris.isNotEmpty()) item.photoUris else recentPhotos
     // Photo content brings its own contrast, so its overlay text is always white.
     // High contrast is the user's own a11y preference, so the label pushes to the extremes.
-    val tileInk = if (photoSource.isNotEmpty()) Color.White
+    val tileInk = if (item.isGroup) glass.ink else if (photoSource.isNotEmpty()) Color.White
     else if (glass.highContrast) (if (tileColor.luminance() > .5f) Color.Black else Color.White)
     else tgo1014.gridlauncher.ui.theme.readableInk(tileColor)
     var showNativeActions by remember { mutableStateOf(false) }
@@ -126,6 +132,7 @@ fun GridTile(
     var people by remember(item) { mutableStateOf(item.contacts.ifEmpty { listOfNotNull(item.contact) }) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val haptic = LocalHapticFeedback.current
+    val view = androidx.compose.ui.platform.LocalView.current
     val notifications by NotificationTiles.notifications.collectAsStateWithLifecycle()
     val matching = if (tileSettings.liveTilesEnabled && !glass.quiet) notifications.filter { n ->
         n.packageName == item.app.packageName || item.children.any { it.packageName == n.packageName } || people.any { it.matches(n) }
@@ -193,13 +200,22 @@ fun GridTile(
     }
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(if (pressed && glass.motion) .965f else 1f, if (glass.motion) spring(dampingRatio = .75f, stiffness = 650f) else snap(), label = "Tile press")
+    // Where the finger came down, as a fraction of the tile, so the tile can lean away from it.
+    var pressPoint by remember { mutableStateOf(Offset(.5f, .5f)) }
+    val press by animateFloatAsState(if (pressed && glass.motion && !item.isGroup && peekDismiss == null) 1f else 0f,
+        if (glass.motion) spring(dampingRatio = .7f, stiffness = 700f) else snap(), label = "Tile press")
     val drag = remember(item.id) { mutableStateOf(Offset.Zero) }
     val lifted = drag.value != Offset.Zero
     BoxWithConstraints(modifier = modifier.zIndex(if (lifted) 1f else 0f)
         .graphicsLayer {
-            scaleX = pressScale * if (lifted) 1.03f else 1f; scaleY = pressScale * if (lifted) 1.03f else 1f
+            val sink = 1f - TileTilt.SINK * press
+            scaleX = sink * if (lifted) 1.03f else 1f; scaleY = sink * if (lifted) 1.03f else 1f
             translationX = drag.value.x; translationY = drag.value.y
+            if (press > 0f && !lifted) {
+                val (aboutX, aboutY) = TileTilt.rotation(pressPoint.x, pressPoint.y, item.width, item.height)
+                rotationX = aboutX * press; rotationY = aboutY * press
+                cameraDistance = 16f * density
+            } else { rotationX = 0f; rotationY = 0f }
             shape = RectangleShape; shadowElevation = if (lifted) 26.dp.toPx() else 0f
         }.clip(RectangleShape).background(tileColor)
         .pointerInput(isEditMode, item.id, item.positionPinned) {
@@ -215,7 +231,7 @@ fun GridTile(
                     val change = event.changes.firstOrNull { it.id == down.id } ?: break
                     // Handle the lift first: that is where the drop is committed.
                     if (change.changedToUp()) {
-                        if (dragging && (total.x != 0f || total.y != 0f)) onItemDropped(item, total.x, total.y)
+                        if (dragging && (total.x != 0f || total.y != 0f)) { gestureHaptic(view, android.view.HapticFeedbackConstants.GESTURE_END); onItemDropped(item, total.x, total.y) }
                         if (dragging) change.consume()
                         break
                     }
@@ -223,10 +239,18 @@ fun GridTile(
                     total += delta
                     if (!dragging && total.getDistance() > slop) {
                         dragging = true
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        gestureHaptic(view, android.view.HapticFeedbackConstants.DRAG_START)
                     }
                     if (dragging) { change.consume(); drag.value = total }
                 } } finally { drag.value = Offset.Zero }
+            }
+        }
+        .pointerInput(Unit) {
+            // Only records where the press landed. Nothing is consumed, so the click, the long
+            // press and the edit-mode drag all still see the same gesture.
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                if (size.width > 0 && size.height > 0) pressPoint = Offset(down.position.x / size.width, down.position.y / size.height)
             }
         }
         .onFocusChanged { if (it.isFocused) onFocus() }
@@ -240,9 +264,10 @@ fun GridTile(
             // would hold that tap back until the double tap timeout expired.
             onDoubleClick = if (peekDismiss != null) ({ peekDismiss() }) else if (peekable) ({ showPeek = true }) else null)) {
         if (item.isGroup) {
-            Text(item.groupLabel.ifBlank { item.app.name }, color = tileInk, fontSize = 13.sp,
-                fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.align(Alignment.CenterStart).padding(start = 14.dp))
+            // Windows 10 Mobile named a group with a line of text above its tiles and nothing else.
+            Text(item.groupLabel.ifBlank { item.app.name }, color = tileInk, fontSize = 15.sp,
+                fontWeight = tgo1014.gridlauncher.ui.theme.SemiLight, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.align(Alignment.BottomStart).padding(start = 2.dp, end = 2.dp, bottom = 5.dp))
         } else if (item.widgetId >= 0) {
             val activity = LocalActivity.current as? MainActivity
             val manager = AppWidgetManager.getInstance(context)
@@ -250,8 +275,13 @@ fun GridTile(
             if (activity != null && info != null) {
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     val w = maxWidth.value.toInt(); val h = maxHeight.value.toInt()
-                    AndroidView(factory = { activity.widgetHost.createView(it, item.widgetId, info) },
-                        update = { it.updateAppWidgetSize(null, w, h, w, h) }, modifier = Modifier.fillMaxSize())
+                    // Android 17 lets a host tell the provider which display its widget is on and
+                    // when it is actually being looked at, so a widget can stop working for a
+                    // screen nobody can see.
+                    val options = remember(context) { android.os.Bundle().apply { putInt(AppWidgetManager.OPTION_APPWIDGET_DISPLAY_ID, context.display.displayId) } }
+                    AndroidView(factory = { activity.widgetHost.createView(it, item.widgetId, info).also { host -> runCatching { host.startVisibilityTracking() } } },
+                        update = { it.updateAppWidgetSize(options, w, h, w, h) },
+                        onRelease = { runCatching { it.stopVisibilityTracking() } }, modifier = Modifier.fillMaxSize())
                 }
                 TextButton(onClick = { if (isEditMode) onItemLongClicked(item) else showNativeActions = true }, modifier = Modifier.align(Alignment.TopEnd)) { Text("Actions", color = tileInk) }
             } else Text("Widget unavailable\nRemove in Edit layout", color = tileInk, modifier = Modifier.padding(12.dp))
@@ -281,7 +311,7 @@ fun GridTile(
                     onToggle = { MediaTiles.togglePlayPause() }, onNext = { MediaTiles.next() }, onPrevious = { MediaTiles.previous() })
             } else {
             val live = if (!locked && previewed?.packageName !in tileSettings.hiddenPreviewApps && previewed?.title?.isNotBlank() == true)
-                previewed.title to previewed.text else detail
+                previewed.title to previewed.line else detail
             if (expanded && live != null && people.isEmpty() && item.childCount == 0) {
                 TileTurn(key = live, modifier = Modifier.fillMaxSize().padding(12.dp).padding(bottom = if (preview?.actions?.isNotEmpty() == true && item.width >= 2) 60.dp else 24.dp)) {
                     val content = live
@@ -289,7 +319,7 @@ fun GridTile(
                         Text(content.first, color = tileInk, fontSize = if (item.app.packageName == BuiltInTiles.CLOCK || item.app.packageName == BuiltInTiles.BATTERY) 32.sp else 20.sp,
                             fontWeight = FontWeight.Light, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(content.second, color = tileInk, fontSize = 13.sp, maxLines = if (item.width >= 2) 3 else 2, overflow = TextOverflow.Ellipsis)
-                        if (previewed != null && live == (previewed.title to previewed.text)) {
+                        if (previewed != null && live == (previewed.title to previewed.line)) {
                             if (previewed.semantic > 0) Text(semanticLabel(previewed.semantic), color = tileInk, fontSize = 11.sp)
                             LiveProgress(previewed, Modifier.padding(top = 5.dp), ink = tileInk)
                         }
@@ -322,8 +352,15 @@ fun GridTile(
             } else if (photoSource.isEmpty()) {
                 if (builtIn) HubGlyph(item.app.packageName, if (item.width == 1 && item.height == 1) Modifier.align(Alignment.Center).size(26.dp) else Modifier, tileInk)
                 else {
-                    val iconSize = minOf(maxWidth * .72f, maxHeight - if (tileSettings.isAppLabelsHidden) 12.dp else 32.dp).coerceAtLeast(24.dp)
-                    AppIconImage(item.app.icon.iconFile, Modifier.align(Alignment.Center).offset(y = if (tileSettings.isAppLabelsHidden) 0.dp else (-8).dp).size(iconSize), item.app.icon.fill, if (tileSettings.iconTint) tileInk else null)
+                    // The icon is the app's whole square, drawn on a tile of that square's own
+                    // colour, so what reads on the tile is the glyph in the middle of it - about
+                    // two fifths of the tile, which is where Windows Phone put it - with room left
+                    // for the name underneath.
+                    val iconSize = minOf(maxWidth * .66f, maxHeight - if (tileSettings.isAppLabelsHidden) 12.dp else if (expanded) 34.dp else 22.dp).coerceAtLeast(24.dp)
+                    val place = Modifier.align(Alignment.Center).offset(y = if (tileSettings.isAppLabelsHidden) 0.dp else (-8).dp).size(iconSize)
+                    val glyph = item.app.icon.glyphFile
+                    if (glyph != null && (tileSettings.accentTiles || tileSettings.iconTint)) AppIconImage(glyph, place, 1f, tileInk, masked = false)
+                    else AppIconImage(item.app.icon.iconFile, place, item.app.icon.fill, if (tileSettings.iconTint) tileInk else null)
                 }
             }
             }
@@ -352,6 +389,15 @@ fun GridTile(
             // Visual only: the tile's own click already opens the edit sheet in edit mode.
             Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = .12f)))
             if (item.positionPinned) Text("Pinned", color = Color.White, fontSize = 11.sp, modifier = Modifier.align(Alignment.TopStart).background(Color.Black.copy(alpha = .6f)).padding(3.dp))
+            // Windows Phone put the two things you do most to a tile on the tile itself: unpin in
+            // the top corner and resize in the bottom one. Everything else stays in the sheet.
+            val name = item.groupLabel.ifBlank { item.app.name }
+            EditBadgeButton("Unpin $name", Modifier.align(Alignment.TopEnd), androidx.compose.material.icons.Icons.Filled.Close, 0f) {
+                gestureHaptic(view, android.view.HapticFeedbackConstants.CONFIRM); onQuickEdit(tgo1014.gridlauncher.ui.models.TileEvent.OnQuickUnpin(item))
+            }
+            if (!item.isGroup && maxWidth >= 72.dp) EditBadgeButton("Resize $name", Modifier.align(Alignment.BottomEnd), androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowForward, 45f) {
+                gestureHaptic(view, android.view.HapticFeedbackConstants.CONFIRM); onQuickEdit(tgo1014.gridlauncher.ui.models.TileEvent.OnQuickResize(item))
+            }
         }
         NativeTileActions(item, showNativeActions, { showNativeActions = false }, { open() })
         if (showJumpList) FolderJumpList(item, onOpen = { app -> onItemClicked(filedTile(app)) },
@@ -371,6 +417,30 @@ fun GridTile(
             if (intent != null) runCatching { context.startActivity(intent) }
         }) { AppIconImage(app.icon.iconFile, Modifier.size(36.dp), app.icon.fill); Spacer(Modifier.width(12.dp)); Text(app.name) } } } },
         confirmButton = { TextButton(onClick = { showFolder = false }) { Text("Close") } })
+}
+
+/**
+ * A haptic for a drag, sent as what it is. Android 17 lets a request carry its usage, so a tile
+ * being picked up and set down is felt as gesture input and follows the user's own setting for
+ * that, rather than whatever a long press happens to be mapped to.
+ */
+internal fun gestureHaptic(view: android.view.View, constant: Int) {
+    runCatching {
+        view.performHapticFeedback(android.os.vibrator.HapticFeedbackRequest.Builder(constant)
+            .setUsage(android.os.VibrationAttributes.USAGE_GESTURE_INPUT).build())
+    }.onFailure { view.performHapticFeedback(constant) }
+}
+
+/** A round badge on a tile in edit mode: a white disc with one black glyph, inside a larger touch target. */
+@Composable
+private fun EditBadgeButton(description: String, modifier: Modifier, glyph: androidx.compose.ui.graphics.vector.ImageVector, turn: Float, onClick: () -> Unit) {
+    Box(modifier.size(40.dp).clickable(onClickLabel = description, onClick = onClick).semantics { contentDescription = description },
+        contentAlignment = Alignment.Center) {
+        Box(Modifier.size(26.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color.White).border(1.dp, Color.Black.copy(alpha = .35f), androidx.compose.foundation.shape.CircleShape),
+            contentAlignment = Alignment.Center) {
+            Icon(glyph, null, tint = Color.Black, modifier = Modifier.size(16.dp).graphicsLayer { rotationZ = turn })
+        }
+    }
 }
 
 /** Artwork, title and transport for the system's current media session. */

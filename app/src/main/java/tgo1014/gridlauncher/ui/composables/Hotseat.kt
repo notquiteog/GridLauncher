@@ -54,7 +54,7 @@ fun Hotseat(
                 // the one place every app icon is masked, so hotseat and tile agree.
                 Box(Modifier.size(56.dp).clickable { onOpen(app) }
                     .semantics { contentDescription = "Hotseat ${app.name}" }, contentAlignment = Alignment.Center) {
-                    AppIconImage(app.icon.iconFile, Modifier.size(48.dp), app.icon.fill)
+                    tgo1014.gridlauncher.ui.theme.AppPlate(app, Modifier.size(48.dp))
                 }
             }
             repeat(slots - resolved.size) { Spacer(Modifier.size(56.dp)) }
@@ -78,7 +78,7 @@ fun FrequentRow(apps: List<App>, frequent: List<String>, sort: String, onOpen: (
                 Column(Modifier.width(72.dp).combinedClickable(onClick = { onOpen(app) }, onLongClick = { menu = true })
                     .semantics { contentDescription = "Suggested ${app.name}" }, horizontalAlignment = Alignment.CenterHorizontally) {
                     Box {
-                        AppIconImage(app.icon.iconFile, Modifier.size(52.dp), app.icon.fill)
+                        tgo1014.gridlauncher.ui.theme.AppPlate(app, Modifier.size(52.dp))
                         Box(Modifier.align(Alignment.TopEnd).size(20.dp).clip(CircleShape)
                             .background(Color.Black.copy(alpha = .45f)).border(1.dp, Color.White.copy(alpha = .4f), CircleShape)
                             .clickable { onPin(app) }, contentAlignment = Alignment.Center) {

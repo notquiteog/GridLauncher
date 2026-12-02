@@ -29,6 +29,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chrisbanes.haze.HazeState
+import kotlinx.coroutines.launch
 import tgo1014.gridlauncher.domain.FolderEdit
 import tgo1014.gridlauncher.domain.models.App
 import tgo1014.gridlauncher.live.BuiltInTiles
@@ -106,6 +107,43 @@ fun GridScreenScreen(
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
+    // The turnstile. One number drives every tile, read inside their draw layers, so running it
+    // recomposes nothing.
+    val turn = remember { androidx.compose.animation.core.Animatable(0f) }
+    var tapped by remember { mutableStateOf<Int?>(null) }
+    val scope = rememberCoroutineScope()
+    val turnstileOn = glass.motion && state.tileSettings.turnstile
+    fun launches(item: GridItem) = !item.isGroup && (item.destination != null ||
+        !item.app.packageName.startsWith("grid://") || BuiltInTiles.intent(item.app.packageName) != null)
+    // A second tap while the tiles are already leaving must not open the app twice.
+    var leaving by remember { mutableStateOf(false) }
+    fun clicked(item: GridItem) {
+        if (leaving) return
+        if (!turnstileOn || state.isEditingLayout || !launches(item) || turn.value > 0f) { onItemClicked(item); return }
+        leaving = true
+        scope.launch {
+            val linear = androidx.compose.animation.core.LinearEasing
+            try {
+                tapped = item.id
+                turn.animateTo(1f, androidx.compose.animation.core.tween(tgo1014.gridlauncher.ui.composables.Turnstile.OUT_MILLIS, easing = linear))
+            } finally {
+                // The app opens whether or not the swing was allowed to finish.
+                leaving = false
+                onItemClicked(item)
+            }
+            // Nothing took the screen - the app is gone, or Android refused the launch - so the
+            // tiles must not be left swung away with nothing in front of them.
+            kotlinx.coroutines.delay(1_000)
+            if (inForeground) turn.animateTo(0f, androidx.compose.animation.core.tween(tgo1014.gridlauncher.ui.composables.Turnstile.IN_MILLIS, easing = linear))
+        }
+    }
+    LaunchedEffect(inForeground, turnstileOn) {
+        if (!turnstileOn) { turn.snapTo(0f); return@LaunchedEffect }
+        if (inForeground && turn.value > 0f) {
+            tapped = null
+            turn.animateTo(0f, androidx.compose.animation.core.tween(tgo1014.gridlauncher.ui.composables.Turnstile.IN_MILLIS, easing = androidx.compose.animation.core.LinearEasing))
+        }
+    }
     val returnAlpha by androidx.compose.animation.core.animateFloatAsState(
         targetValue = if (inForeground) 1f else 0f,
         animationSpec = if (glass.motion) androidx.compose.animation.core.tween(200) else androidx.compose.animation.core.snap(),
@@ -114,6 +152,8 @@ fun GridScreenScreen(
         .nestedScroll(headerConnection).focusRequester(focusRequester).focusable().onPreviewKeyEvent(::handleKey)) {
         Box(Modifier.fillMaxWidth().animateContentSize(if (glass.motion) spring(dampingRatio = .9f, stiffness = 350f) else snap())) {
             if (state.tileSettings.oneHanded) Spacer(Modifier.height(100.dp))
+            // With no header the tiles start where Windows Phone started them: just under the bar.
+            else if (!state.tileSettings.showStartHeader) Spacer(Modifier.height(4.dp))
             StartHeader(visible = state.tileSettings.showStartHeader && !state.tileSettings.oneHanded, scrollFraction = headerScroll / collapseRange)
         }
         // Recreate lazy tile draw layers when switching palette; retained layers can otherwise
@@ -121,8 +161,9 @@ fun GridScreenScreen(
         key(state.tileSettings.darkTheme) {
         TileLayout(grid = state.grid, columns = state.tileSettings.gridColumns, tileSettings = state.tileSettings,
             hazeState = hazeState, itemBeingEdited = state.itemBeingEdited, editingLayout = state.isEditingLayout,
-            onItemLongClicked = onItemLongClicked, onItemClicked = onItemClicked, onItemDropped = onItemDropped,
+            onItemLongClicked = onItemLongClicked, onItemClicked = ::clicked, onItemDropped = onItemDropped,
             focusedId = focusedId, onFocusTile = { focusedId = it.id }, profile = state.profile,
+            turnstile = { turn.value }, turnstileTapped = { tapped }, onQuickEdit = onTileEvent,
             contentPadding = if (state.itemBeingEdited == null) PaddingValues(0.dp) else PaddingValues(bottom = 200.dp),
             modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 4.dp))
         }
