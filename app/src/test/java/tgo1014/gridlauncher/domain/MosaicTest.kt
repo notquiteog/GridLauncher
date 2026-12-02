@@ -40,6 +40,18 @@ class MosaicTest {
         assertEquals(grid.map { it.y }, GridScale.coarser(fine, 3).map { it.y })
     }
 
+    @Test fun settlingClosesGapsWithoutChangingColumnsOrMovingPinnedTiles() {
+        val grid = listOf(
+            GridItem(1, app("a"), 2, 2, x = 0, y = 0), GridItem(2, app("b"), 2, 2, x = 2, y = 3),
+            GridItem(3, app("c"), 1, 1, x = 0, y = 6), GridItem(4, app("d"), 1, 1, x = 5, y = 4, positionPinned = true),
+        )
+        val settled = GridPlacement.settle(grid)
+        assertTrue(overlapFree(settled))
+        assertEquals(grid.associate { it.id to it.x }, settled.associate { it.id to it.x })
+        assertEquals(mapOf(1 to 0, 2 to 0, 3 to 2, 4 to 4), settled.associate { it.id to it.y })
+        assertEquals(settled, GridPlacement.settle(settled))
+    }
+
     @Test fun resizeCyclesSmallMediumWideOnTheFineGrid() {
         assertEquals(2 to 2, TileSizes.next(1, 1, 6))
         assertEquals(4 to 2, TileSizes.next(2, 2, 6))

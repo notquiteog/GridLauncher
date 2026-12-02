@@ -38,6 +38,20 @@ object GridPlacement {
         }
         return result.sortedWith(compareBy({ it.y }, { it.x }))
     }
+    /**
+     * Lets every tile rise straight up into whatever space is free above it, the way Start closed
+     * up after a resize on Windows Phone. Columns never change, so nothing is reordered: a tile
+     * only ever ends up higher in the column it was already in. Pinned tiles do not move.
+     */
+    fun settle(grid: List<GridItem>): List<GridItem> {
+        val placed = grid.filter { it.positionPinned }.toMutableList()
+        grid.filterNot { it.positionPinned }.sortedWith(compareBy({ it.y }, { it.x })).forEach { tile ->
+            var risen = tile
+            while (risen.y > 0 && placed.none { overlaps(risen.copy(y = risen.y - 1), it) }) risen = risen.copy(y = risen.y - 1)
+            placed += risen
+        }
+        return placed.sortedWith(compareBy({ it.y }, { it.x }))
+    }
     fun update(grid: List<GridItem>, item: GridItem, columns: Int = Constants.gridColumns): List<GridItem> {
         val original = grid.firstOrNull { it.id == item.id }
         if (original?.positionPinned == true && (item.x != original.x || item.y != original.y)) return grid

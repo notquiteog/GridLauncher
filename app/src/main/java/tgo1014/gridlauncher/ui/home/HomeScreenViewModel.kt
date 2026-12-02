@@ -288,7 +288,7 @@ class HomeScreenViewModel @Inject constructor(
             val current = grid.firstOrNull { it.id == event.item.id } ?: return@launch
             val columns = settingsRepository.tileSettingsFlow.first().gridColumns
             val (width, height) = tgo1014.gridlauncher.domain.TileSizes.next(current.width, current.height, columns)
-            runCatching { appsManager.setGrid(tgo1014.gridlauncher.domain.GridPlacement.update(grid, current.copy(width = width, height = height), columns)) }.onFailure(::toast)
+            runCatching { appsManager.setGrid(tgo1014.gridlauncher.domain.GridPlacement.settle(tgo1014.gridlauncher.domain.GridPlacement.update(grid, current.copy(width = width, height = height), columns))) }.onFailure(::toast)
             return@launch
         }
         val item = _stateFlow.value.itemBeingEdited ?: return@launch

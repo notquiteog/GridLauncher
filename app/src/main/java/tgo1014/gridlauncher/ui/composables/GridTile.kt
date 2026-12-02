@@ -406,10 +406,11 @@ fun GridTile(
             // Windows Phone put the two things you do most to a tile on the tile itself: unpin in
             // the top corner and resize in the bottom one. Everything else stays in the sheet.
             val name = item.groupLabel.ifBlank { item.app.name }
-            EditBadgeButton("Unpin $name", Modifier.align(Alignment.TopEnd), androidx.compose.material.icons.Icons.Filled.Close, 0f) {
+            val compact = maxWidth < 72.dp
+            EditBadgeButton("Unpin $name", Modifier.align(Alignment.TopEnd), androidx.compose.material.icons.Icons.Filled.Close, 0f, compact) {
                 gestureHaptic(view, android.view.HapticFeedbackConstants.CONFIRM); onQuickEdit(tgo1014.gridlauncher.ui.models.TileEvent.OnQuickUnpin(item))
             }
-            if (!item.isGroup && maxWidth >= 72.dp) EditBadgeButton("Resize $name", Modifier.align(Alignment.BottomEnd), androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowForward, 45f) {
+            if (!item.isGroup) EditBadgeButton("Resize $name", Modifier.align(Alignment.BottomEnd), androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowForward, 45f, compact) {
                 gestureHaptic(view, android.view.HapticFeedbackConstants.CONFIRM); onQuickEdit(tgo1014.gridlauncher.ui.models.TileEvent.OnQuickResize(item))
             }
         }
@@ -448,12 +449,13 @@ internal fun gestureHaptic(view: android.view.View, constant: Int) {
 
 /** A round badge on a tile in edit mode: a white disc with one black glyph, inside a larger touch target. */
 @Composable
-private fun EditBadgeButton(description: String, modifier: Modifier, glyph: androidx.compose.ui.graphics.vector.ImageVector, turn: Float, onClick: () -> Unit) {
-    Box(modifier.size(40.dp).clickable(onClickLabel = description, onClick = onClick).semantics { contentDescription = description },
+private fun EditBadgeButton(description: String, modifier: Modifier, glyph: androidx.compose.ui.graphics.vector.ImageVector, turn: Float, compact: Boolean = false, onClick: () -> Unit) {
+    // A small tile has room for two badges only if they are small too; the two still do not overlap.
+    Box(modifier.size(if (compact) 30.dp else 40.dp).clickable(onClickLabel = description, onClick = onClick).semantics { contentDescription = description },
         contentAlignment = Alignment.Center) {
-        Box(Modifier.size(26.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color.White).border(1.dp, Color.Black.copy(alpha = .35f), androidx.compose.foundation.shape.CircleShape),
+        Box(Modifier.size(if (compact) 20.dp else 26.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color.White).border(1.dp, Color.Black.copy(alpha = .35f), androidx.compose.foundation.shape.CircleShape),
             contentAlignment = Alignment.Center) {
-            Icon(glyph, null, tint = Color.Black, modifier = Modifier.size(16.dp).graphicsLayer { rotationZ = turn })
+            Icon(glyph, null, tint = Color.Black, modifier = Modifier.size(if (compact) 12.dp else 16.dp).graphicsLayer { rotationZ = turn })
         }
     }
 }
