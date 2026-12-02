@@ -37,6 +37,9 @@ class ProfileIntegrationTest {
             compose.waitUntil(10_000) { compose.onAllNodesWithText("Lock", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("Search unlocked profiles").performTextInput("Settings")
             compose.waitUntil(5000) { compose.onAllNodesWithText("Info").fetchSemanticsNodes().isNotEmpty() }
+            // Filtering re-lays the profile list, and a profile that has only just started can report
+            // itself locked for a moment while it does. The button is clicked once it is really there.
+            compose.waitUntil(10_000) { compose.onAllNodesWithText("Lock").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("Lock").performClick()
             compose.waitUntil(10_000) { compose.onAllNodesWithText("Locked · apps are hidden").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("Info").assertDoesNotExist()
