@@ -63,7 +63,7 @@ data class TileSettings(
     val systemFont: Boolean = false,
     /**
      * Windows Phone 8 tiles: every app tile takes the accent colour and carries its glyph in one
-     * flat ink, instead of each tile taking its own icon's colour. A colour set on a tile still wins.
+     * flat ink, instead of each tile taking its own icon's colour. A colour set on a tile still wins, and such a tile always carries the bare glyph.
      */
     val accentTiles: Boolean = false,
     /** The turnstile: tiles swing away on their hinge when an app opens and swing back on return. */

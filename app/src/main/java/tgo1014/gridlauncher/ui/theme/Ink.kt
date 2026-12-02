@@ -22,4 +22,11 @@ private fun contrast(background: Color, foreground: Color): Double {
 fun readableInk(background: Color, light: Color = Color.White, dark: Color = Color.Black): Color =
     if (contrast(background, light) >= contrast(background, dark)) light else dark
 
+/**
+ * The ink for an accent plate - a letter tile, an app-list plate. Windows Phone set these in white,
+ * and white is kept wherever it clears 3:1, the floor for large glyphs; only a genuinely pale accent
+ * such as yellow or lime turns to black.
+ */
+fun plateInk(plate: Color): Color = if (contrast(plate, Color.White) >= 3.0) Color.White else Color.Black
+
 fun contrastRatio(background: Color, foreground: Color): Double = contrast(background, foreground)

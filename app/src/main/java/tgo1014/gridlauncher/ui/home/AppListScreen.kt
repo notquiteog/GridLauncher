@@ -236,7 +236,7 @@ fun AppListScreen(
                                 .clickable(onClickLabel = "Jump to another letter") { alphabet = true }
                                 .semantics { contentDescription = "$letter, jump to another letter" }) {
                                 Text(letter, fontSize = 24.sp, fontWeight = tgo1014.gridlauncher.ui.theme.SemiLight,
-                                    color = tgo1014.gridlauncher.ui.theme.readableInk(plate), lineHeight = 26.sp,
+                                    color = tgo1014.gridlauncher.ui.theme.plateInk(plate), lineHeight = 26.sp,
                                     modifier = Modifier.align(Alignment.BottomStart).padding(start = 6.dp, bottom = 2.dp))
                             }
                         } else Text(letter, fontSize = 20.sp, fontWeight = FontWeight.Light,
@@ -328,7 +328,7 @@ private fun JumpGrid(available: Set<String>, dark: Boolean, onDismiss: () -> Uni
                                 .clickable(enabled = enabled) { onJump(letter) }
                                 .semantics { contentDescription = if (enabled) "Jump to $letter" else "$letter, no apps" }) {
                                 Text(letter, fontSize = 30.sp, fontWeight = tgo1014.gridlauncher.ui.theme.SemiLight,
-                                    color = if (enabled) tgo1014.gridlauncher.ui.theme.readableInk(plate) else (if (dark) Color.White else Color.Black).copy(alpha = .35f),
+                                    color = if (enabled) tgo1014.gridlauncher.ui.theme.plateInk(plate) else (if (dark) Color.White else Color.Black).copy(alpha = .35f),
                                     modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 4.dp))
                             }
                         }

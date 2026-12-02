@@ -90,7 +90,7 @@ fun AppPlate(app: tgo1014.gridlauncher.domain.models.App, modifier: Modifier) {
     if (settings.accentTiles && glyph != null) {
         val plate = Color(settings.accentColor).copy(alpha = 1f)
         androidx.compose.foundation.layout.Box(modifier.then(Modifier.background(plate)), contentAlignment = Alignment.Center) {
-            AppIconImage(glyph, Modifier.fillMaxSize(), 1f, readableInk(plate), masked = false)
+            AppIconImage(glyph, Modifier.fillMaxSize(), 1f, plateInk(plate), masked = false)
         }
     } else AppIconImage(app.icon.iconFile, modifier, app.icon.fill)
 }

@@ -359,7 +359,9 @@ fun GridTile(
                     val iconSize = minOf(maxWidth * .66f, maxHeight - if (tileSettings.isAppLabelsHidden) 12.dp else if (expanded) 34.dp else 22.dp).coerceAtLeast(24.dp)
                     val place = Modifier.align(Alignment.Center).offset(y = if (tileSettings.isAppLabelsHidden) 0.dp else (-8).dp).size(iconSize)
                     val glyph = item.app.icon.glyphFile
-                    if (glyph != null && (tileSettings.accentTiles || tileSettings.iconTint)) AppIconImage(glyph, place, 1f, tileInk, masked = false)
+                    // A tile given its own colour has left its icon's colour behind, so the icon's
+                    // plate would sit on it as a box; it carries the bare glyph instead.
+                    if (glyph != null && (tileSettings.accentTiles || tileSettings.iconTint || item.tileColor != null)) AppIconImage(glyph, place, 1f, tileInk, masked = false)
                     else AppIconImage(item.app.icon.iconFile, place, item.app.icon.fill, if (tileSettings.iconTint) tileInk else null)
                 }
             }
